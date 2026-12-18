@@ -97,6 +97,33 @@ sudo gps-baud.sh
 The receiver forgets this when it loses power, so run the script at boot, for example from
 `/etc/rc.local`. A new baud rate changes the NMEA delay, so measure the offset again afterwards.
 
+The script stops gpsd while it talks to the receiver. If you run your own service that reads
+from gpsd, do not give it `Wants=gpsd.service` or `Requires=gpsd.service`: when that service
+starts or restarts, systemd starts gpsd again in the middle of the baud change, and gpsd logs
+`/dev/ttyAMA0 already opened by another process`. Use ordering only, and let the service retry:
+
+```ini
+[Unit]
+After=gpsd.service rc-local.service
+
+[Service]
+Restart=always
+RestartSec=10
+```
+
+### Check it after a reboot
+
+Reboot once and confirm that everything returns without help:
+
+```bash
+systemctl --failed
+chronyc sources
+chronyc tracking
+```
+
+On our Raspberry Pi 4, PPS was selected about 80 seconds after boot. Until then the clock can be
+many seconds wrong, and *RMS offset* stays high for a while after chrony corrects it.
+
 ---
 
 ## Set the NMEA offset
@@ -207,7 +234,7 @@ gpsd 3.25 on Debian 13:
 
 | Setting | Finding |
 |---|---|
-| `local stratum 10`, not `1` | The Pi has no accurate time at power-on and started 26 s wrong. With `local stratum 1` chrony can offer that time as if it were perfect. |
+| `local stratum 10`, not `1` | The Pi has no accurate time at power-on and started 18 to 26 s wrong. With `local stratum 1` chrony can offer that time as if it were perfect. |
 | `delay 0.2` on NMEA | NMEA jitter was several ms against a claimed ±1 ms, so chrony kept flagging it as a falseticker. This made the flag rare. |
 | `leapseclist` | `leapsectz right/UTC` no longer works on Debian 13, which moved that file to another package. |
 | `lock_all` | Keeps chronyd in memory, about 20 MB here. It is cheap insurance against paging delays; we did not measure an accuracy gain. |
