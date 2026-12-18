@@ -1,0 +1,7 @@
+# /etc/default/gpsd for a UART receiver with PPS on a Raspberry Pi.
+# Do not set the variables twice: the last one wins.
+START_DAEMON="true"
+USBAUTO="false"
+DEVICES="/dev/ttyAMA0 /dev/pps0"
+# -n: read the receiver even when no client is connected. chrony depends on it.
+GPSD_OPTIONS="-n"

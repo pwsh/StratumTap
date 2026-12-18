@@ -1,0 +1,31 @@
+[Unit]
+Description=Keep chrony's NMEA offset accurate against PPS
+Documentation=https://pwsh.github.io/StratumTap/gps-time-base.html
+After=chrony.service gpsd.service
+Wants=chrony.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/lib/nmea-offset-tuner/nmea_offset_tuner.py --history /var/lib/nmea-offset-tuner/history.csv
+Restart=always
+RestartSec=60
+StateDirectory=nmea-offset-tuner
+Nice=10
+
+# Root is needed for chrony's control socket and chrony.conf; everything else is closed.
+# /run stays writable as a whole because chrony recreates /run/chrony when it starts.
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/chrony /run
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=64M
+
+[Install]
+WantedBy=multi-user.target

@@ -215,6 +215,7 @@ There is no login, no user model and no per-user configuration. Browser settings
 
 ## See also
 
+- [GPS time base](../gps-time-base.md) — set up gpsd, PPS and chrony, and keep the NMEA offset right
 - [What every number means](measurements.md) — which fields your receiver populates and why
 - [Troubleshooting](../troubleshooting.md) — when the GPS panel is empty
 - [Configuration](../configuration.md#gpsd) — pointing at a different gpsd

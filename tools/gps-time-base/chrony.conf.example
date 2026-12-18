@@ -1,0 +1,43 @@
+# Base chrony configuration for a GPS + PPS time server (chrony 4.6 or newer).
+# Edit the lines marked CHANGE, then install as /etc/chrony/chrony.conf.
+
+# --- GPS ---------------------------------------------------------------------
+# NMEA says WHICH second it is, and arrives late over the serial line.
+# CHANGE offset: 0.0 is a placeholder. Measure your own value; nmea_offset_tuner.py
+# does it for you. "delay 0.2" tells chrony the samples may be 100 ms off, so normal
+# serial jitter no longer gets NMEA marked as a falseticker.
+refclock SHM 0 refid NMEA offset 0.0 delay 0.2 precision 1e-3 poll 0 filter 3
+
+# PPS says exactly WHEN the second starts. "lock NMEA" numbers the pulses from NMEA,
+# so both are needed. "trust" keeps PPS in charge when other sources disagree.
+refclock PPS /dev/pps0 refid PPS lock NMEA offset 0.0 poll 3 trust
+
+# --- Network backup ------------------------------------------------------------
+# Used for sanity checks, and if GPS fails. CHANGE: pick servers near you.
+# Do not mix in servers that smear leap seconds, such as time.google.com.
+server time.cloudflare.com iburst
+pool 2.debian.pool.ntp.org iburst maxsources 3
+
+# --- Clients -------------------------------------------------------------------
+# CHANGE to your own network. A bare "allow" serves everyone who can reach you.
+allow 192.168.0.0/16
+
+# With no source at all, keep serving, but at a stratum that clients will avoid.
+# Never use "local stratum 1": it advertises an unset clock as a perfect one.
+local stratum 10
+
+# --- Clock ---------------------------------------------------------------------
+driftfile /var/lib/chrony/chrony.drift
+makestep 1 3
+maxupdateskew 100.0
+rtcsync
+leapseclist /usr/share/zoneinfo/leap-seconds.list
+
+# Keep chronyd in RAM so it never waits for a page to be read back from the SD card.
+lock_all
+
+# --- Files ---------------------------------------------------------------------
+keyfile /etc/chrony/chrony.keys
+ntsdumpdir /var/lib/chrony
+logdir /var/log/chrony
+logchange 0.1

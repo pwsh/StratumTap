@@ -166,6 +166,9 @@ curl -s 'http://ntp.example.org:8080/api/v1/history?seconds=3600&format=csv' -o 
 The installer will **not** install or reconfigure chrony or gpsd — the time stack on an NTP
 server is not something a web UI's installer should touch. It only warns if they are missing.
 
+Setting up the GPS, PPS and chrony side from scratch? See the
+[GPS time base guide](https://pwsh.github.io/StratumTap/gps-time-base.html) and [`tools/gps-time-base/`](tools/gps-time-base/).
+
 ## Deployment to Debian 12 / 13
 
 From your development machine:

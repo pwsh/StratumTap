@@ -11,6 +11,7 @@ All notable changes to StratumTap.
 
 ## Unreleased
 
+- New optional tool in `tools/gps-time-base/`: a background script that measures the NMEA delay against PPS and keeps chrony's offset correct, with a base chrony and gpsd configuration. [GPS time base](gps-time-base.md)
 - Updated the pinned Python dependencies, including FastAPI 0.166, Starlette 1.10, Uvicorn 0.56 and Pydantic 2.14. The test-only MQTT broker, amqtt, moves to 0.12.2, which fixes GHSA-wcqj-wx85-c75p.
 - Verified on Debian 13 (Python 3.13, chrony 4.6.1, gpsd 3.25): all dependency pins are current and ship Python 3.13 aarch64 wheels; test suite passes on the Pi under 3.13.
 
