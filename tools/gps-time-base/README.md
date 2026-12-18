@@ -12,5 +12,5 @@ Optional extras for the server *underneath* StratumTap. Nothing here is installe
 | `gps-baud.sh` | Raises an MTK33xx receiver to 38400 baud |
 
 Setup, scheduling and the reasoning behind each setting:
-**[GPS time base guide](https://pwsh.github.io/StratumTap/gps-time-base/)**
+**[GPS time base guide](https://pwsh.github.io/StratumTap/gps-time-base.html)**
 (source: [`docs/gps-time-base.md`](../../docs/gps-time-base.md)).
