@@ -154,7 +154,7 @@ sort by it.
 
 On a narrow screen:
 
-![Mobile dashboard: the header with the refresh select, pause and refresh buttons and a gear button, above the status card](../assets/screenshots/mobile-header.png)
+![Mobile dashboard: a one-row header with the gear menu open, showing refresh interval, pause, refresh now, units and theme](../assets/screenshots/mobile-header.png)
 
 - The second header row collapses into a **⚙** popover holding *Correct for network delay*,
   *Units*, *Pause when hidden* and the theme button.

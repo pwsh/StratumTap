@@ -135,8 +135,10 @@ chrony telling you a real leap second is coming.
 
 ### Synchronized
 
-Derived, not printed by chrony: `stratum < 16 && leap_status != "Not synchronised"`. It is what
-the green NTP pill and `/api/v1/health`'s `ntp_ok` use.
+Derived, not printed by chrony: `stratum < 16 && leap_status != "Not synchronised"`, and the
+reference is not chrony's own clock. With the `local` directive and no source, chrony reports a
+normal stratum and leap status; only the reference ID `7F7F0101` shows that nothing is
+disciplining the clock. It is what the NTP pill and `/api/v1/health`'s `ntp_ok` use.
 
 ---
 

@@ -19,6 +19,29 @@ the discipline, where are we, and which satellites are we using.
 
 ---
 
+## The verdict
+
+The strip under the header, on both pages, gives one answer: is this server healthy right now?
+
+| Verdict | Level | When |
+|---|---|---|
+| **Healthy** | green | Locked to a local reference clock, with a GPS fix and fresh data. |
+| **Running on network backup** | amber | Synchronized, but to a network server instead of GPS. |
+| **No GPS fix**, **GPS status unavailable**, **Few satellites in use** | amber | The receiver needs a look; time is still locked. |
+| **Clock offset is high** | amber | The system clock is 100 µs or more from the reference. |
+| **Leap second pending** | amber | chrony has a leap second scheduled. |
+| **Not synchronized** | red | chrony has no source, or is serving its own local clock. |
+| **Time data is late** / **has stopped updating** | amber / red | The server's last chrony reading is over 15 s / 60 s old. GPS data is checked the same way. |
+| **Server unreachable** | red | The browser cannot reach StratumTap. |
+| **Updates paused** | gray | You paused polling more than 15 s ago. |
+
+The tab title and icon follow the verdict, so a background tab shows a problem too.
+
+When the page can only show old values, the cards turn gray and say *last known*. Green always
+means "now".
+
+---
+
 ## Status pills
 
 ![Status pills reading NTP Synchronized stratum 1, Reference PPS, Leap Normal, Fix 3D DGPS FIX, Fix age 4 s, Satellites 10 of 12 used](../assets/screenshots/dashboard-status.png)
@@ -28,11 +51,11 @@ worth a look, red needs attention.
 
 | Pill | Meaning |
 |---|---|
-| **NTP** | *Synchronized · stratum N* when chrony has a usable reference (stratum below 16 and the leap status is not "Not synchronised"). Red *Not synchronized* otherwise, and red *unavailable* if `chronyc` could not be run at all. |
-| **Reference** | The name chrony prints in parentheses on its "Reference ID" line — `PPS` for a PPS refclock, a hostname or IP for a network server. Hover it for the raw hexadecimal reference ID. |
+| **NTP** | *Synchronized · stratum N* when chrony has a usable reference (stratum below 16, the leap status is not "Not synchronised", and it is not serving its own local clock). Amber when that reference is a network server, not a local reference clock. Red *Not synchronized* otherwise, and red *unavailable* if `chronyc` could not be run at all. |
+| **Reference** | The name chrony prints in parentheses on its "Reference ID" line — `PPS` for a PPS refclock, a hostname or IP for a network server. Amber for a network server, red *local clock only* when nothing disciplines the clock. Hover it for the raw hexadecimal reference ID. |
 | **Leap** | chrony's leap-second status: *Normal*, *Insert second*, *Delete second* or *Not synchronised*. Anything other than *Normal* is amber. |
 | **Fix** | The cgps-style fix label: `NO FIX`, `2D FIX`, `3D FIX`, `3D DGPS FIX` and so on. Green from a 2D fix upward. |
-| **Fix age** | How long the fix *mode* has been unchanged — the "(6 secs)" cgps shows next to the fix. This is **not** how stale the position is. |
+| **Fix age** | How long the fix *mode* has been unchanged — the "(6 secs)" cgps shows next to the fix. This is **not** how stale the position is. Green after a minute, gray before that. |
 | **Satellites** | Used of seen. Green from four used (the minimum for a 3D fix), amber below. |
 
 If gpsd is unreachable you get a single red **GPS** pill saying *gpsd not connected* instead
@@ -173,7 +196,8 @@ better; under 2 is good geometry.
 
 ![Mobile dashboard: the header with a gear button for the settings popover, the status card, and the server time clock stacked in a single column on a narrow screen](../assets/screenshots/mobile-dashboard-top.png)
 
-Cards stack into one column and the second header row collapses into a **&#9881;** popover.
+Cards stack into one column. The header keeps the page links and the connection dot; refresh,
+pause and all other controls are in the **&#9881;** menu.
 The full-height captures are here if you want them:
 [dashboard](../assets/screenshots/mobile-dashboard.png) and
 [detail](../assets/screenshots/mobile-detail.png).

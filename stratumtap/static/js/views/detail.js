@@ -82,7 +82,7 @@ export function mount(root, ctx) {
   grid.append(srcCard.root);
 
   // ------------------------------------------------------------- recording
-  const recCard = card('Recording & export', { cls: '' });
+  const recCard = card('Recording & export', { cls: 'keep-live' });
   const recStats = el('div.tiles');
   const recBtn = el('button.btn', { type: 'button', onclick: () => { recorder.toggle(); } }, 'Start recording');
   const clearBtn = el('button.btn', { type: 'button', onclick: () => recorder.clear() }, 'Clear');
@@ -121,7 +121,7 @@ export function mount(root, ctx) {
   // ------------------------------------------------------------- live raw
   // Full width, right under "Recording & export": the SSE console. It mounts
   // disconnected; nothing hits /api/v1/stream until the user presses Connect.
-  const liveCard = card('Live raw (streamed)', { cls: 'span-all' });
+  const liveCard = card('Live raw (streamed)', { cls: 'span-all keep-live' });
   const liveHolder = el('div');
   liveCard.body.append(liveHolder);
   const unmountLive = RawLog.mount(liveHolder, ctx);
@@ -161,7 +161,8 @@ export function mount(root, ctx) {
     const n = (status && status.ntp) || {};
     const g = (status && status.gps) || {};
     const to = g.time_offset || {};
-    gauge.update(n.available === false ? null : n.system_offset_s, {
+    // With no reference there is nothing to measure against; do not draw a green needle.
+    gauge.update(n.available === false || n.synchronized !== true ? null : n.system_offset_s, {
       lastOffset: n.last_offset_s,
       rms: n.rms_offset_s,
       secondary: { label: to.source ? `GPS→system (${to.source})` : 'GPS→system', value: to.offset_s },

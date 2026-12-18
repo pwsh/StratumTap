@@ -93,6 +93,15 @@ def test_not_synchronised_csv():
     assert parsed["reference_name"] is None
 
 
+def test_local_reference_is_not_synchronised():
+    """``local stratum N`` with no source looks healthy apart from the reference ID."""
+    row = "7F7F0101,,10,1797477681.0,0.0,0.0,0.0,16.8,0.0,0.0,0.0,0.0,0.0,Normal"
+    text = "Reference ID    : 7F7F0101 ()\nStratum         : 10\nLeap status     : Normal\n"
+    for parsed in (parse_tracking_csv(row), parse_tracking_text(text)):
+        assert parsed["stratum"] == 10
+        assert parsed["synchronized"] is False
+
+
 def test_not_synchronised_text():
     text = (
         "Reference ID    : 00000000 ()\nStratum         : 0\nLeap status     : Not synchronised\n"

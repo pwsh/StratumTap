@@ -3,8 +3,9 @@
 // mount(root, ctx) returns an unmount() that tears down every timer, rAF and
 // store subscription it created.
 
-import { el, clear, card, tile, tileGrid, pill, chip, kv, banner, offsetLevel } from '../components/tiles.js';
+import { el, clear, card, tile, tileGrid, pill as basePill, chip, kv, banner, offsetLevel } from '../components/tiles.js';
 import { constColor, constName, satNumber } from '../components/skyplot.js';
+import { ageLevel, referenceKind } from '../health.js';
 import * as F from '../format.js';
 
 const CLOCK_INTERVAL_MS = 50;   // the hero clock only needs ~20 Hz
@@ -22,7 +23,7 @@ export function mount(root, ctx) {
   grid.append(pillsCard.root);
 
   // ---------------------------------------------------------------- hero
-  const hero = card('Server time', { cls: 'hero span-all' });
+  const hero = card('Server time', { cls: 'hero span-all keep-live' });
   const clockEl = el('div.clock', { role: 'timer', 'aria-live': 'off' },
     el('span.hms', { text: '--:--:--' }),
     el('span.ms', { text: '.---' }),
@@ -150,16 +151,23 @@ export function mount(root, ctx) {
     clear(pillsRow);
     const n = status && status.ntp;
     const g = status && status.gps;
+    // Last known values keep their text but lose their colour: green must mean "now".
+    const stale = !!(ctx.health && ctx.health.stale);
+    const pill = (key, value, opts = {}) =>
+      basePill(key, value, { ...opts, state: stale ? null : opts.state });
+    const worst = (age, state) => ageLevel(age) || state;
 
     if (n && n.available !== false) {
-      const sync = n.synchronized === true;
+      const kind = referenceKind(n);
+      const sync = kind === 'refclock' || kind === 'network';
+      const syncState = { refclock: 'good', network: 'warning' }[kind] || 'critical';
       pillsRow.append(pill('NTP', sync ? `Synchronized · stratum ${n.stratum ?? F.DASH}` : 'Not synchronized',
-        { state: sync ? 'good' : 'critical' }));
-      pillsRow.append(pill('Reference', `${n.reference_name || F.DASH}`,
-        { state: sync && n.reference_name ? 'good' : null,
+        { state: worst(n.age_s, syncState) }));
+      pillsRow.append(pill('Reference', kind === 'local' ? 'local clock only' : n.reference_name || F.DASH,
+        { state: worst(n.age_s, syncState),
           title: n.reference_id ? `Reference ID ${n.reference_id}` : null }));
       pillsRow.append(pill('Leap', n.leap_status || F.DASH,
-        { state: n.leap_status === 'Normal' ? 'good' : n.leap_status ? 'warning' : null }));
+        { state: worst(n.age_s, n.leap_status === 'Normal' ? (sync ? 'good' : null) : n.leap_status ? 'warning' : null) }));
     } else {
       pillsRow.append(pill('NTP', 'unavailable', { state: 'critical' }));
     }
@@ -168,18 +176,19 @@ export function mount(root, ctx) {
       const fix = g.fix || {};
       const has = F.isNum(fix.mode) && fix.mode >= 2;
       pillsRow.append(pill('Fix', fix.fix_text || fix.mode_text || F.DASH, {
-        state: has ? 'good' : 'warning',
+        state: worst(g.age_s, has ? 'good' : 'warning'),
         title: F.isNum(fix.fix_age_s) ? `mode unchanged for ${F.duration(fix.fix_age_s)}` : null,
       }));
       if (F.isNum(fix.fix_age_s)) {
         pillsRow.append(pill('Fix age', F.duration(fix.fix_age_s), {
-          state: has ? (fix.fix_age_s >= 60 ? 'good' : 'warning') : null,
+          // A young fix is normal after a restart, so it is neutral, not a warning.
+          state: has && !ageLevel(g.age_s) && fix.fix_age_s >= 60 ? 'good' : null,
           title: 'Time since the fix mode last changed \u2014 longer means a stable fix',
         }));
       }
       const sats = g.satellites || {};
       pillsRow.append(pill('Satellites', `${sats.used ?? F.DASH}/${sats.seen ?? F.DASH} used`, {
-        state: F.isNum(sats.used) ? (sats.used >= 4 ? 'good' : 'warning') : null,
+        state: worst(g.age_s, F.isNum(sats.used) ? (sats.used >= 4 ? 'good' : 'warning') : null),
       }));
     } else {
       pillsRow.append(pill('GPS', g && g.connected === false ? 'gpsd not connected' : 'unavailable',
@@ -200,10 +209,13 @@ export function mount(root, ctx) {
       return;
     }
     const off = n.system_offset_s;
-    const level = offsetLevel(off);
+    // An offset measured against nothing, or long ago, must not look good.
+    const synced = n.synchronized === true;
+    const level = synced && !ageLevel(n.age_s) ? offsetLevel(off) : null;
     ntpFigure.querySelector('.fig').textContent = F.siSeconds(off, { sign: true });
     ntpFigure.querySelector('.word').textContent =
-      F.isNum(off) ? `system clock ${F.fastSlow(off) || 'exact'}` : 'no reading';
+      !synced ? 'not meaningful while unsynchronized'
+        : F.isNum(off) ? `system clock ${F.fastSlow(off) || 'exact'}` : 'no reading';
     if (level) ntpFigure.dataset.level = level; else ntpFigure.removeAttribute('data-level');
     ntpFigure.title = 'chrony "System time": how far the system clock is ahead of (fast) or behind (slow) true time';
 
@@ -320,7 +332,7 @@ export function mount(root, ctx) {
 
   const unsub = store.subscribe((_s, reason) => {
     if (reason === 'status' || reason === 'error') { renderAll(); renderSync(); }
-    else if (reason === 'settings') { renderSync(); renderAll(); }
+    else if (reason === 'settings' || reason === 'health') { renderSync(); renderAll(); }
   });
 
   // The sync line changes as new samples land even when the payload is identical.

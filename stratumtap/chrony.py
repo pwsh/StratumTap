@@ -37,6 +37,9 @@ STATE_TEXT = {
 }
 
 LEAP_NOT_SYNC = "Not synchronised"
+# Reference ID chrony reports, with an empty name, while the ``local`` directive serves
+# the undisciplined system clock.
+LOCAL_REFERENCE_ID = "7F7F0101"
 
 #: ``chronyc -c sources`` prints uint32 max for LastRx when never received.
 LAST_RX_NEVER = 4294967295.0
@@ -154,7 +157,16 @@ def _iso(unix: float | None) -> str | None:
     return dt.strftime("%Y-%m-%dT%H:%M:%S.%f") + "Z"
 
 
-def _synchronized(stratum: int | None, leap: str | None) -> bool:
+def _synchronized(
+    stratum: int | None, leap: str | None, ref_id: str | None, ref_name: str | None
+) -> bool:
+    """True when chrony follows a real source.
+
+    With the ``local`` directive chrony looks normal (stratum < 16, leap "Normal") even
+    though nothing disciplines the clock; only the reference ID gives it away.
+    """
+    if ref_id and ref_id.upper() == LOCAL_REFERENCE_ID and not ref_name:
+        return False
     return stratum is not None and stratum < 16 and leap != LEAP_NOT_SYNC
 
 
@@ -194,10 +206,12 @@ def parse_tracking_csv(text: str) -> dict[str, Any]:
     ref_time_unix = _f(row[3])
     correction = _f(row[4])
     leap = row[13].strip() or None
+    ref_id = row[0].strip() or None
+    ref_name = row[1].strip() or None
 
     return {
-        "reference_id": (row[0].strip() or None),
-        "reference_name": (row[1].strip() or None),
+        "reference_id": ref_id,
+        "reference_name": ref_name,
         "stratum": stratum,
         "ref_time": _iso(ref_time_unix),
         "ref_time_unix": ref_time_unix,
@@ -211,7 +225,7 @@ def parse_tracking_csv(text: str) -> dict[str, Any]:
         "root_dispersion_s": _f(row[11]),
         "update_interval_s": _f(row[12]),
         "leap_status": leap,
-        "synchronized": _synchronized(stratum, leap),
+        "synchronized": _synchronized(stratum, leap, ref_id, ref_name),
     }
 
 
@@ -330,7 +344,9 @@ def parse_tracking_text(text: str) -> dict[str, Any]:
 
     leap = fields.get("Leap status")
     out["leap_status"] = leap.strip() if leap else None
-    out["synchronized"] = _synchronized(out["stratum"], out["leap_status"])
+    out["synchronized"] = _synchronized(
+        out["stratum"], out["leap_status"], out["reference_id"], out["reference_name"]
+    )
     return out
 
 

@@ -43,7 +43,8 @@ The header is on both pages and never scrolls out of the way on desktop.
 | **Pause when hidden** | Stop polling while the tab is in the background. |
 | ☀ / ☾ / ◐ | Theme: light, dark or follow the system. |
 
-On a narrow screen the second row collapses into a ⚙ popover with the same controls.
+Below 900 px the second row collapses into a ⚙ menu. On a phone (700 px and below) the refresh and
+pause controls move there too, so the header stays one row.
 
 All of these are explained in detail on [Settings and header controls](settings.md).
 

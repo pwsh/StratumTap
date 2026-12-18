@@ -109,7 +109,7 @@ Responses set `Cache-Control: no-store`.
   "root_dispersion_s": 1.0513e-5,
   "update_interval_s": 8.0,
   "leap_status": "Normal",                // "Normal" | "Insert second" | "Delete second" | "Not synchronised"
-  "synchronized": true,                   // stratum < 16 && leap_status != "Not synchronised"
+  "synchronized": true,                   // stratum < 16 && leap_status != "Not synchronised" && not on the local clock (refid 7F7F0101)
   "raw": "Reference ID    : 50505300 (PPS)\nStratum         : 1\n..."   // verbatim human output
 }
 ```
