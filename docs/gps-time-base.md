@@ -111,6 +111,62 @@ Restart=always
 RestartSec=10
 ```
 
+### Optional: battery-backed clock (RTC)
+
+A Raspberry Pi 4 or older has no clock that runs while the power is off, so it boots with the
+wrong time until GPS or the network corrects it. An RTC module fixes that. It does not make the
+time more accurate once PPS is selected.
+
+We suggest a **DS3231** module. It is temperature-compensated to about ±2 ppm, or 0.2 s a day;
+the cheaper DS1307 can drift by seconds a day. With these steps our
+Raspberry Pi 4 sets its clock from the RTC about five seconds into the boot, and chrony no longer
+has to step it.
+
+> Many low-cost DS3231 boards (often sold as *ZS-042*) include a charging circuit. Do not fit a
+> non-rechargeable CR2032 cell in one of those.
+
+1. Shut down, disconnect the power and wire the module. I²C does not conflict with a receiver on
+   the UART and PPS on GPIO 18.
+
+   | Module | Raspberry Pi |
+   |---|---|
+   | VCC / VIN | 3.3 V (pin 1) |
+   | SDA | GPIO 2 (pin 3) |
+   | SCL | GPIO 3 (pin 5) |
+   | GND | Ground (pin 9) |
+
+2. Add to `/boot/firmware/config.txt`, then reboot:
+
+   ```
+   dtparam=i2c_arm=on
+   dtoverlay=i2c-rtc,ds3231
+   ```
+
+3. Once `chronyc sources` shows `#* PPS`, set the RTC for the first time and read it back. On
+   Debian 13, `hwclock` is in its own package.
+
+   ```bash
+   sudo apt install util-linux-extra
+   sudo hwclock --systohc --utc
+   sudo hwclock --show
+   ```
+
+4. Keep `rtcsync` in `chrony.conf`; the example file has it. While chrony is synchronized, the
+   kernel then updates the RTC about every 11 minutes.
+
+5. If `fake-hwclock` is installed, remove it. It restores an old saved time at boot.
+
+   ```bash
+   sudo apt purge fake-hwclock
+   ```
+
+To test it, shut down, remove the power for a few minutes and start again. This should print `1`,
+which means the kernel set the system clock from the RTC:
+
+```bash
+cat /sys/class/rtc/rtc0/hctosys
+```
+
 ### Check it after a reboot
 
 Reboot once and confirm that everything returns without help:
@@ -256,7 +312,7 @@ gpsd 3.25 on Debian 13:
 
 - **Steady temperature.** Most of the remaining error is the Pi's crystal drifting with heat. An
   enclosure without airflow helps, as does keeping the CPU load and frequency constant.
-- **A battery-backed clock (RTC)**, so the Pi does not boot with the wrong time.
+- **A [battery-backed clock](#optional-battery-backed-clock-rtc)**, so the Pi does not boot with the wrong time.
 - **A timing receiver** such as the u-blox LEA-M8T, which can hold a surveyed fixed position.
 
 ### Sources
