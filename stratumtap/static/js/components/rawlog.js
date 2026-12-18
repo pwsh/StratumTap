@@ -379,7 +379,7 @@ export function mount(root, ctx) {
       rateStrip.append(chip(type, `${counts.get(type)} · ${rate.toFixed(1)}/s`,
         { title: `${type}: ${counts.get(type)} seen, ${rate.toFixed(2)} lines/s over the last ${win} s` }));
     }
-    if (!counts.size) rateStrip.append(el('span.muted', { style: { fontSize: '11.5px' }, text: 'No NMEA seen yet.' }));
+    if (!counts.size) rateStrip.append(el('span.muted', { style: { fontSize: '12px' }, text: 'No NMEA seen yet.' }));
     const total = chip('total', `${(recent.length / win).toFixed(1)}/s`,
       { title: `All stream events over the last ${win} s` });
     total.classList.add('is-total');

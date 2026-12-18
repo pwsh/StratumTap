@@ -11,6 +11,12 @@ All notable changes to StratumTap.
 
 ## Unreleased
 
+- Dashboard cards show the four most useful values first; the rest are behind a remembered *More* toggle.
+- Click or tap any underlined label for a plain-language explanation of the term.
+- The detail page has section links, which stay on screen on a phone.
+- Tables put the most useful columns first and show a shadow when there is more to scroll to. *Reach* is now octal, like `chronyc`, and NMEA next to PPS reads *not steering* instead of *unusable*.
+- Larger touch targets, text of at least 12 px, better contrast in the light theme, and a labelled Theme select.
+- **Fixed:** the header now stays on screen while scrolling, as documented. History charts no longer say "0 points" with data on screen or repeat axis labels. Keyboard focus survives a refresh.
 - New optional tool in `tools/gps-time-base/`: a background script that measures the NMEA delay against PPS and keeps chrony's offset correct, with a base chrony and gpsd configuration. [GPS time base](gps-time-base.md)
 - **The dashboard no longer looks healthy when it is not.** A verdict strip on both pages, the tab title and the tab icon say whether the server is healthy. Network backup shows amber; stale and last-known values lose their green.
 - **Fixed:** `ntp.synchronized` was `true` while chrony served its own undisciplined clock (the `local` directive). It is now `false`, which also affects `ntp_ok`, `ok`, `/api/v1/health?strict=1` and the MQTT *synchronized* entity.

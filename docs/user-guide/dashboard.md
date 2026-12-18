@@ -104,7 +104,7 @@ Expand **How is this time obtained?** for a one-paragraph summary, or read the f
 
 ## Time sync (chrony)
 
-![Time sync card: a large green +161 ns reading labelled "system clock fast", with tiles for last offset, RMS offset, frequency, residual freq, skew, root delay, root dispersion, update interval, ref time and data age](../assets/screenshots/dashboard-timesync.png)
+![Time sync card: a large green clock offset labelled "system clock fast", tiles for RMS offset, last offset, root dispersion and frequency, and a "More timing details" toggle](../assets/screenshots/dashboard-timesync.png)
 
 The big figure is chrony's **System time** — how far the server's system clock is ahead of or
 behind true time right now.
@@ -114,7 +114,12 @@ behind true time right now.
 > negative means **slow**. The word next to the number says which, so you never have to
 > remember. This is the same sense `chronyc tracking` prints as "0.000000372 seconds fast".
 
-The figure is colored by absolute size: green under 100 µs, amber under 10 ms, red above.
+The figure is colored by absolute size: green under 100 µs, amber under 10 ms, red above. It has no
+color while chrony is not synchronized or its data is late.
+
+The four most useful tiles are always visible. The rest are under **More timing details**, and the
+page remembers whether you opened it. Click or tap any tile with a dotted underline for a
+plain-language explanation.
 
 | Tile | One line |
 |---|---|
@@ -139,10 +144,11 @@ Every one of these numbers is unpacked in [What every number means](../technical
 
 ## GPS (gpsd)
 
-![GPS card: latitude and longitude in decimal and DMS, grid square, then tiles for altitude MSL and HAE, speed, track, climb, 2D and 3D error, fix mode, GPS time, fix age and GPS to system offset](../assets/screenshots/dashboard-gps.png)
+![GPS card: latitude and longitude in decimal and DMS, grid square, tiles for GPS to system offset, 2D and 3D error and altitude, and a "More GPS details" toggle](../assets/screenshots/dashboard-gps.png)
 
 Position first, in decimal degrees with degrees/minutes/seconds underneath, plus the
 8-character Maidenhead grid square (handy for radio work).
+Motion, HAE altitude, GPS time, fix age and leap seconds are under **More GPS details**.
 
 | Tile | One line |
 |---|---|
@@ -151,7 +157,6 @@ Position first, in decimal degrees with degrees/minutes/seconds underneath, plus
 | **Speed** / **Track (true)** / **Climb** | Motion. On a fixed timing installation these hover around zero and are mostly a noise indicator. Track has the magnetic bearing underneath when the receiver reports it. |
 | **2D error (EPH)** | Horizontal 1σ error estimate — the radius of the accuracy circle on the map. |
 | **3D error (SEP)** | Spherical (3D) 1σ error estimate. |
-| **Fix mode** | `3D DGPS FIX` and friends, with the status word (`DGPS`, `RTK fixed`, …) underneath. |
 | **GPS time** | The timestamp inside the last position report, with the receiver's own time error estimate (`ept`) underneath. |
 | **Fix age (cgps)** | Server send time minus the fix timestamp — exactly the line `cgps -s` labels "Time offset". Typically hundreds of milliseconds, because the receiver stamps a fix and then takes a moment to send it over the serial line. |
 | **GPS→system offset** | System clock minus GPS time, from gpsd's `PPS` or `TOFF` messages. With PPS this is microseconds or better; with `TOFF` on a plain NMEA receiver it is typically 0.1–1 s of serial latency. The sub-line names the source. |
@@ -167,7 +172,7 @@ Position first, in decimal degrees with degrees/minutes/seconds underneath, plus
 
 ## Satellites
 
-![Satellites card: "10 used of 12 seen", a bar per satellite sorted by signal strength with the satellite number on the left and the SNR in dB on the right, then HDOP, VDOP, PDOP, TDOP and GDOP chips](../assets/screenshots/dashboard-satellites.png)
+![Satellites card: a bar per satellite sorted by signal strength with the satellite number on the left and the SNR in dB on the right, then HDOP, VDOP, PDOP, TDOP and GDOP chips](../assets/screenshots/dashboard-satellites.png)
 
 Up to sixteen satellites, strongest signal first, so the list reads top-down as a
 signal-quality ranking.

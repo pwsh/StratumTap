@@ -13,6 +13,7 @@ export const DEFAULTS = Object.freeze({
   pauseWhenHidden: true,
   recordCap: 50000,
   historyRangeS: 3600,
+  more: { ntp: false, gps: false },   // expanded "More" sections on the dashboard
   // Live raw stream panel (detail view). `on` is the user's last Connect state;
   // the stream is never opened unless it is true.
   rawStream: {
@@ -105,8 +106,9 @@ export class Store {
     for (const [k, v] of Object.entries(patch)) {
       // Nested groups are compared by value; identity would always "change".
       if (isPlainObject(v) && isPlainObject(this.settings[k])) {
-        if (JSON.stringify(this.settings[k]) !== JSON.stringify(v)) {
-          this.settings[k] = { ...this.settings[k], ...v };
+        const merged = { ...this.settings[k], ...v };
+        if (JSON.stringify(this.settings[k]) !== JSON.stringify(merged)) {
+          this.settings[k] = merged;
           changed = true;
         }
       } else if (this.settings[k] !== v) {

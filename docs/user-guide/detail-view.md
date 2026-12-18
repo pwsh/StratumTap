@@ -96,7 +96,6 @@ A faint tick mark on the arc shows the last offset and the RMS band, for context
 
 | Tile | Meaning |
 |---|---|
-| **GPS→system offset** | The offset currently in use, from `PPS` if recent, otherwise `TOFF`. The sub-line names the source. |
 | **PPS offset** | The last value from a gpsd `PPS` message. Microseconds or better on a wired PPS. |
 | **TOFF offset** | The last value from a gpsd `TOFF` message — the serial-line timing, typically hundreds of milliseconds. |
 | **Fix age (cgps)** | Server send time minus the fix timestamp, with the nine-decimal string cgps would print underneath. |
@@ -133,7 +132,7 @@ and it is what a high HDOP in the [Accuracy](#accuracy) card is telling you nume
 
 ## Satellites in view
 
-![Satellite table with columns GNSS, Sat, PRN, Sig, Elev, Azim, SNR, Used and Health, sorted by SNR descending, showing GPS, SBAS and GLONASS rows](../assets/screenshots/detail-satellites.png)
+![Satellite table with columns GNSS, Sat, SNR, Used, Elev, Azim, Health, PRN and Sig, sorted by SNR descending, showing GPS, SBAS and GLONASS rows](../assets/screenshots/detail-satellites.png)
 
 The same satellites as a sortable table. Click any column header to sort by it; click again to
 reverse. It opens sorted by SNR, strongest first.
@@ -142,12 +141,12 @@ reverse. It opens sorted by SNR, strongest first.
 |---|---|
 | **GNSS** | Two-letter constellation code and name: `GP` GPS, `GL` GLONASS, `GA` Galileo, `BD` BeiDou, `SB` SBAS, `QZ` QZSS, `IR` NavIC, `IM` IMES, `??` unknown. |
 | **Sat** | The satellite's **svid** — the conventional number, the one cgps prints first and the one you would quote. SBAS 133, for example. |
+| **SNR** | Carrier-to-noise density in dB-Hz, with a small bar. Above ~35 is strong, below ~20 is marginal. |
+| **Used** | `yes` if this satellite contributed to the fix. |
+| **Elev** / **Azim** | Elevation above the horizon and compass bearing, in degrees. |
+| **Health** | The receiver's health flag, when it reports one. |
 | **PRN** | gpsd's internal PRN for the same satellite. For that SBAS satellite it is 46. |
 | **Sig** | Signal ID, for receivers that report more than one band per satellite. |
-| **Elev** / **Azim** | Elevation above the horizon and compass bearing, in degrees. |
-| **SNR** | Carrier-to-noise density in dB-Hz, with a small bar. Above ~35 is strong, below ~20 is marginal. |
-| **Used** | `Y` if this satellite contributed to the fix, `·` if not. |
-| **Health** | The receiver's health flag, when it reports one. |
 
 {: .note }
 > **Why two satellite numbers?** gpsd reports both `svid` (the conventional per-constellation
@@ -211,7 +210,7 @@ The data comes from the server's own ring buffer (`/api/v1/history`), which samp
 and holds 24 hours by default — **so the charts are populated even if no browser was open**.
 Live poll results are appended to the right edge as they arrive, stamped with the *server's*
 clock so the live points and the history rows sit on the same timeline. The header on the
-right says how many points are plotted and at what interval; long ranges are downsampled to
+right says how many points are plotted and how often the server stores one; long ranges are downsampled to
 keep the chart readable.
 
 Hover (or touch) a chart for a readout of the values at that instant. Gaps in a line are real:
@@ -235,15 +234,15 @@ The parsed output of `chronyc sources` and `chronyc sourcestats`, refreshed at m
 
 | Column | Meaning |
 |---|---|
-| **Mode** | `^` server, `=` peer, `#` refclock — with the word spelled out. |
-| **State** | `*` current best, `+` combined, `-` not combined, `x` falseticker, `~` too variable, `?` unusable. |
 | **Name / IP** | The source, as chrony prints it in CSV mode (no reverse DNS). The verbatim `chronyc sources -v` output in [Raw output](#raw-output) has resolved hostnames. |
-| **Str** | The source's stratum. A PPS refclock is stratum 0. |
-| **Poll** | Polling interval as a power of two. `2^3` is 8 seconds; hover for the value in seconds. |
-| **Reach** | The eight-bit reachability register. `255` (octal 377) means the last eight polls all arrived. |
-| **LastRx** | Seconds since the last sample from this source. An em dash means it has never been received. |
+| **State** | `*` current best, `+` combined, `-` not combined, `x` falseticker, `~` too variable, `?` unusable. A `?` source that still answers reads *not steering*: normal for the NMEA half of a [GPS + PPS pair](../gps-time-base.md#how-nmea-and-pps-work-together). |
 | **Last sample** | The offset of the most recent sample, signed. |
 | **± Error** | The margin of error on that sample. |
+| **Reach** | The eight-bit reachability register. Shown in octal, as `chronyc` does: `377` means the last eight polls all arrived. (The API gives the same value as a plain integer, 255.) |
+| **LastRx** | Seconds since the last sample from this source. An em dash means it has never been received. |
+| **Str** | The source's stratum. A PPS refclock is stratum 0. |
+| **Poll** | Polling interval as a power of two. `2^3` is 8 seconds; hover for the value in seconds. |
+| **Mode** | `^` server, `=` peer, `#` refclock — with the word spelled out. |
 
 On a GPS-disciplined server you normally see one `#` refclock marked `*` current best, plus
 whatever internet servers you keep as a sanity check, marked `-` not combined.
@@ -307,4 +306,5 @@ example `chronyc tracking unavailable: 506 Cannot talk to daemon`.
 
 Everything stacks into one column. The satellite table and the history charts scroll
 horizontally inside their own cards rather than making the page scroll sideways, and the
-header controls collapse into the ⚙ popover.
+header controls collapse into the ⚙ popover. A shadow at the edge of a table means there is more to
+scroll to. The section links stay at the top of the screen, because the page is long.

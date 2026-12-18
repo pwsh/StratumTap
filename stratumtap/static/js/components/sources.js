@@ -52,8 +52,9 @@ export class SourcesPanel {
   }
 
   #renderSources(rows) {
-    const head = ['Mode', 'State', 'Name / IP', 'Str', 'Poll', 'Reach', 'LastRx', 'Last sample', '± error'];
-    const t = table(head, [0, 1, 2]);
+    // Most useful first: narrow screens cut off the right-hand columns.
+    const head = ['Name / IP', 'State', 'Last sample', '± error', 'Reach', 'LastRx', 'Str', 'Poll', 'Mode'];
+    const t = table(head, [0, 1, 8]);
     if (!rows.length) {
       t.tbody.append(emptyRow(head.length));
     }
@@ -61,19 +62,25 @@ export class SourcesPanel {
       const st = s.state || ' ';
       const lvl = stateLevel(st);
       const tr = el(`tr${st === '*' ? '.is-used' : ''}`);
+      // chrony prints "?" both for a source that never answers and for one that
+      // answers but may not steer the clock, such as the NMEA half of a PPS pair.
+      const idle = st === '?' && s.reach > 0;
+      tr.append(el('td.txt.mono', { text: s.name || DASH }));
+      tr.append(el('td.txt', {
+        dataset: lvl && !idle ? { level: lvl } : {},
+        title: idle ? 'Answering, but not allowed to steer the clock. Normal for NMEA when PPS is locked to it.' : null,
+      },
+      el('span.mono', { text: st.trim() || DASH }), ' ',
+      el('span', { text: idle ? 'not steering' : s.state_text || STATE_TEXT[st] || '' })));
+      tr.append(el('td.num', { text: siSeconds(s.last_sample_offset_s, { sign: true }) }));
+      tr.append(el('td.num', { text: siSeconds(s.last_sample_error_s) }));
+      tr.append(el('td.num', { text: reach(s.reach), title: reachTitle(s.reach) }));
+      tr.append(el('td.num', { text: isNum(s.last_rx_s) ? duration(s.last_rx_s) : DASH }));
+      tr.append(el('td.num', { text: isNum(s.stratum) ? s.stratum : DASH }));
+      tr.append(el('td.num', { text: isNum(s.poll) ? `2^${s.poll}` : DASH, title: isNum(s.poll) ? `${2 ** s.poll} s` : null }));
       tr.append(el('td.txt', { title: s.mode_text || MODE_TEXT[s.mode] || '' },
         el('span.mono', { text: s.mode || DASH }), ' ',
         el('span.muted', { text: s.mode_text || MODE_TEXT[s.mode] || '' })));
-      tr.append(el('td.txt', { dataset: lvl ? { level: lvl } : {} },
-        el('span.mono', { text: st.trim() || DASH }), ' ',
-        el('span', { text: s.state_text || STATE_TEXT[st] || '' })));
-      tr.append(el('td.txt.mono', { text: s.name || DASH }));
-      tr.append(el('td.num', { text: isNum(s.stratum) ? s.stratum : DASH }));
-      tr.append(el('td.num', { text: isNum(s.poll) ? `2^${s.poll}` : DASH, title: isNum(s.poll) ? `${2 ** s.poll} s` : null }));
-      tr.append(el('td.num', { text: reach(s.reach), title: reachTitle(s.reach) }));
-      tr.append(el('td.num', { text: isNum(s.last_rx_s) ? duration(s.last_rx_s) : DASH }));
-      tr.append(el('td.num', { text: siSeconds(s.last_sample_offset_s, { sign: true }) }));
-      tr.append(el('td.num', { text: siSeconds(s.last_sample_error_s) }));
       t.tbody.append(tr);
     }
     clear(this.sourcesWrap).append(t.table);

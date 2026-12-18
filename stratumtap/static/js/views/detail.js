@@ -1,7 +1,7 @@
 // Detail (#/detail): map, sky plot, satellite table, accuracy, time gauge,
 // history charts, NTP sources, raw output, recording & export.
 
-import { el, clear, card, tile, chip, banner, offsetLevel } from '../components/tiles.js';
+import { el, clear, card, tile, chip, banner, sync } from '../components/tiles.js';
 import MapPanel from '../components/map.js';
 import SkyPlot from '../components/skyplot.js';
 import SatTable from '../components/sattable.js';
@@ -19,7 +19,9 @@ export function mount(root, ctx) {
   const disposers = [];
 
   const grid = el('div.grid');
-  root.append(grid);
+  // Links between the cards. Buttons, because the hash belongs to the router.
+  const jump = el('nav.jump', { 'aria-label': 'Sections' });
+  root.append(jump, grid);
 
   // ------------------------------------------------------------------ map
   const mapCard = card('Position', { cls: 'span-2' });
@@ -58,9 +60,9 @@ export function mount(root, ctx) {
   const errTiles = el('div.tiles');
   const gstSlot = el('div');
   accCard.body.append(
-    el('div.muted', { style: { fontSize: '11.5px' }, text: 'Dilution of precision (lower is better)' }),
+    el('div.muted', { style: { fontSize: '12px' }, text: 'Dilution of precision (lower is better)' }),
     dopRow,
-    el('div.muted', { style: { fontSize: '11.5px', marginTop: '4px' }, text: 'Error estimates (1σ)' }),
+    el('div.muted', { style: { fontSize: '12px', marginTop: '4px' }, text: 'Error estimates (1σ)' }),
     errTiles,
     gstSlot);
   grid.append(accCard.root);
@@ -110,7 +112,7 @@ export function mount(root, ctx) {
     el('div.rowline', recBtn, clearBtn,
       el('span.field', el('label', { for: 'rec-cap', text: 'Cap' }), capInput)),
     recStats,
-    el('div.muted', { style: { fontSize: '11.5px' }, text: 'Export this browser session' }),
+    el('div.muted', { style: { fontSize: '12px' }, text: 'Export this browser session' }),
     exportBtns,
     el('div', el('a', {
       href: api.historyCsvUrl(86400, 17280),
@@ -147,6 +149,20 @@ export function mount(root, ctx) {
   }
   grid.append(rawCard.root);
 
+  for (const [label, c] of [['Position', mapCard], ['Time', gaugeCard], ['Sky', skyCard],
+    ['Satellites', satCard], ['Accuracy', accCard], ['History', histCard], ['Sources', srcCard],
+    ['Recording', recCard], ['Live raw', liveCard], ['Raw output', rawCard]]) {
+    const h = c.root.querySelector('h2');
+    h.tabIndex = -1;
+    jump.append(el('button', {
+      type: 'button',
+      onclick: () => {
+        c.root.scrollIntoView({ block: 'start' });
+        h.focus({ preventScroll: true });
+      },
+    }, label));
+  }
+
   async function loadRaw(p) {
     try {
       const data = await p.fetch();
@@ -167,11 +183,7 @@ export function mount(root, ctx) {
       rms: n.rms_offset_s,
       secondary: { label: to.source ? `GPS→system (${to.source})` : 'GPS→system', value: to.offset_s },
     });
-    clear(gaugeSecondary);
-    gaugeSecondary.append(
-      tile('GPS→system offset', F.siSeconds(to.offset_s, { sign: true }),
-        { sub: to.source ? `from ${to.source}` : 'no PPS/TOFF seen',
-          title: 'System clock minus GPS time (gpsd PPS/TOFF)' }),
+    sync(gaugeSecondary,
       tile('PPS offset', F.siSeconds(to.pps_offset_s, { sign: true })),
       tile('TOFF offset', F.siSeconds(to.toff_offset_s, { sign: true })),
       tile('Fix age (cgps)',
@@ -185,14 +197,11 @@ export function mount(root, ctx) {
   function renderAccuracy(status) {
     const g = (status && status.gps) || {};
     const units = store.settings.units;
-    clear(dopRow); clear(errTiles);
     const d = g.dop || {};
-    for (const [k, label] of [['xdop', 'XDOP'], ['ydop', 'YDOP'], ['vdop', 'VDOP'],
-      ['hdop', 'HDOP'], ['pdop', 'PDOP'], ['tdop', 'TDOP'], ['gdop', 'GDOP']]) {
-      dopRow.append(chip(label, F.isNum(d[k]) ? d[k].toFixed(2) : F.DASH));
-    }
+    sync(dopRow, ...['xdop', 'ydop', 'vdop', 'hdop', 'pdop', 'tdop', 'gdop'].map((k) =>
+      chip(k.toUpperCase(), F.isNum(d[k]) ? d[k].toFixed(2) : F.DASH)));
     const a = g.accuracy || {};
-    errTiles.append(
+    sync(errTiles,
       tile('EPX (longitude)', F.distance(a.epx_m, units)),
       tile('EPY (latitude)', F.distance(a.epy_m, units)),
       tile('EPV (vertical)', F.distance(a.epv_m, units)),
@@ -209,7 +218,7 @@ export function mount(root, ctx) {
     clear(gstSlot);
     if (gst) {
       gstSlot.append(
-        el('div.muted', { style: { fontSize: '11.5px', marginTop: '4px' } },
+        el('div.muted', { style: { fontSize: '12px', marginTop: '4px' } },
           'GST error statistics (1σ)'),
         el('div.tiles',
           tile('RMS', F.distance(gst.rms_m, units)),
@@ -223,11 +232,10 @@ export function mount(root, ctx) {
   }
 
   function renderRecorder() {
-    clear(recStats);
     recBtn.textContent = recorder.recording ? 'Stop recording' : 'Start recording';
     recBtn.classList.toggle('is-on', recorder.recording);
     recBtn.setAttribute('aria-pressed', String(recorder.recording));
-    recStats.append(
+    sync(recStats,
       tile('Samples', String(recorder.count), { sub: recorder.dropped ? `${recorder.dropped} dropped` : null }),
       tile('Duration', recorder.count ? F.duration(recorder.durationS) : F.DASH),
       tile('Approx size', F.bytes(recorder.approxBytes())),

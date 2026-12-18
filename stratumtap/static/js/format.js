@@ -200,15 +200,11 @@ export function bytes(n) {
 }
 
 /**
- * chrony's reachability register, shown exactly as the number the API supplies.
- * `chronyc` prints it octal in the text report (377 = the last 8 polls all
- * answered) while the CSV form is decimal, and the API passes the value through
- * — so we do not reinterpret it. When it is in 0..255 we can also offer the bit
- * pattern, which is what reachTitle() is for.
+ * chrony's reachability register in octal, as `chronyc` prints it: 377 = the last
+ * eight polls all answered. The API supplies it as a plain integer (0..255).
  */
 export function reach(v) {
-  if (!isNum(v)) return DASH;
-  return String(v);
+  return isNum(v) ? v.toString(8) : DASH;
 }
 
 /** Tooltip for a reach value: the bit pattern when the value is a byte. */
@@ -217,5 +213,5 @@ export function reachTitle(v) {
   if (v >= 0 && v <= 255) {
     return `reachability register: ${v.toString(2).padStart(8, '0')} (last 8 polls, newest first)`;
   }
-  return `reachability register (chronyc prints this octal; 377 = all of the last 8 polls answered)`;
+  return 'reachability register';
 }

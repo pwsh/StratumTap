@@ -8,7 +8,11 @@
 import { el, clear, cssVar } from './tiles.js';
 import { axisTime, siSeconds, siSecondsUnit, num, isNum, DASH } from '../format.js';
 
-const PAD = { top: 8, right: 8, bottom: 18, left: 46 };
+const PAD = { top: 8, right: 8, bottom: 20, left: 52 };
+
+/** Decimals needed so neighbouring ticks never print the same label. */
+const tickDigits = (step) => Math.max(0, Math.min(6, Math.ceil(-Math.log10(step) - 1e-9)
+  + (Math.abs(step / 10 ** Math.floor(Math.log10(step)) - 2.5) < 1e-6 ? 1 : 0)));
 
 /** "nice" step for an axis: 1, 2, 2.5 or 5 times a power of ten. */
 function niceStep(range, targetTicks) {
@@ -156,11 +160,12 @@ export class HistoryChart {
     const scale = this.spec.kind === 'si'
       ? siSecondsUnit(Math.max(Math.abs(vMin), Math.abs(vMax)))
       : { unit: this.spec.unit || '', scale: 1 };
-    const yStep = niceStep((vMax - vMin) * scale.scale, Math.max(2, Math.floor(plotH / 28))) / scale.scale;
+    const yStep = niceStep((vMax - vMin) * scale.scale, Math.max(2, Math.floor(plotH / 22))) / scale.scale;
 
-    ctx.font = '10px system-ui, sans-serif';
+    ctx.font = '12px system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 1;
+    const digits = tickDigits(yStep * scale.scale);
     const first = Math.ceil(vMin / yStep) * yStep;
     for (let v = first; v <= vMax + yStep * 1e-9; v += yStep) {
       const py = Math.round(y(v)) + 0.5;
@@ -172,10 +177,7 @@ export class HistoryChart {
       ctx.fillStyle = muted;
       ctx.textAlign = 'right';
       const scaled = v * scale.scale;
-      const lbl = this.spec.kind === 'si'
-        ? scaled.toFixed(Math.abs(scaled) >= 100 || Math.abs(scaled) < 1e-9 ? 0 : 1)
-        : num(v, this.spec.digits ?? 2);
-      ctx.fillText(lbl, PAD.left - 5, py);
+      ctx.fillText(num(Math.abs(scaled) < 1e-9 ? 0 : scaled, digits), PAD.left - 5, py);
     }
     // The unit lives in the panel header (set below), not floating over the
     // y-axis labels where it would collide with the topmost tick.
@@ -330,7 +332,7 @@ const RANGES = [
 const PANELS = [
   { key: 'sysoff', title: 'System clock offset', kind: 'si', zeroLine: true, series: [{ col: 'ntp_system_offset_s', label: '', color: '--series-1' }] },
   { key: 'lastoff', title: 'Last offset', kind: 'si', zeroLine: true, series: [{ col: 'ntp_last_offset_s', label: '', color: '--series-7' }] },
-  { key: 'freq', title: 'Frequency', kind: 'plain', unit: 'ppm', digits: 2, series: [{ col: 'ntp_frequency_ppm', label: '', color: '--series-2' }] },
+  { key: 'freq', title: 'Frequency', kind: 'plain', unit: 'ppm', digits: 3, series: [{ col: 'ntp_frequency_ppm', label: '', color: '--series-2' }] },
   { key: 'sats', title: 'Satellites', kind: 'plain', unit: '', digits: 0, series: [
     { col: 'gps_sats_used', label: 'used', color: '--series-1' },
     { col: 'gps_sats_seen', label: 'seen', color: '--series-gray' },
@@ -405,7 +407,7 @@ export class HistoryPanels {
       this.colIndex = {};
       this.columns.forEach((c, i) => { this.colIndex[c] = i; });
       this.rows = Array.isArray(data.rows) ? data.rows : [];
-      this.status.textContent = `${this.rows.length} points · every ${num(data.interval_s, 0)} s`;
+      this.intervalS = data.interval_s;
       this.redraw();
     } catch (err) {
       this.status.textContent = `history unavailable (${err.message || err})`;
@@ -457,6 +459,10 @@ export class HistoryPanels {
   }
 
   redraw() {
+    if (this.columns.length) {
+      const n = this.rows.length;
+      this.status.textContent = `${n} point${n === 1 ? '' : 's'} · server keeps one every ${num(this.intervalS, 0)} s`;
+    }
     for (const c of this.charts) c.setData(this.rows, this.colIndex);
   }
 

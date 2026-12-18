@@ -75,7 +75,7 @@ export class MapPanel {
     }, 'Center now');
     this.readout = el('span.muted.mono', { style: { fontSize: '12px' } });
     this.legendEl = el('div.legend', { style: { marginTop: '6px' } });
-    this.devicesEl = el('div.muted', { style: { fontSize: '11.5px', marginTop: '4px' } });
+    this.devicesEl = el('div.muted', { style: { fontSize: '12px', marginTop: '4px' } });
 
     this.root.append(
       this.wrap,

@@ -6,16 +6,17 @@ import { el, clear } from './tiles.js';
 import { constColor, constName, satNumber } from './skyplot.js';
 import { DASH, isNum, num } from '../format.js';
 
+// Most useful first: narrow screens cut off the right-hand columns.
 const COLUMNS = [
   { key: 'gnss', label: 'GNSS', txt: true, get: (s) => s.gnss || '??' },
   { key: 'sat', label: 'Sat', get: satNumber, title: 'svid — the conventional satellite number (SBAS 133 etc.)' },
-  { key: 'prn', label: 'PRN', get: (s) => s.prn, title: "gpsd's internal PRN" },
-  { key: 'sigid', label: 'Sig', get: (s) => s.sigid, title: 'signal id' },
-  { key: 'el_deg', label: 'Elev', get: (s) => s.el_deg },
-  { key: 'az_deg', label: 'Azim', get: (s) => s.az_deg },
   { key: 'snr_db', label: 'SNR', get: (s) => s.snr_db },
   { key: 'used', label: 'Used', get: (s) => (s.used ? 1 : 0) },
+  { key: 'el_deg', label: 'Elev', get: (s) => s.el_deg },
+  { key: 'az_deg', label: 'Azim', get: (s) => s.az_deg },
   { key: 'health', label: 'Health', get: (s) => s.health },
+  { key: 'prn', label: 'PRN', get: (s) => s.prn, title: "gpsd's internal PRN" },
+  { key: 'sigid', label: 'Sig', get: (s) => s.sigid, title: 'signal id' },
 ];
 
 /** Stable comparison that always sinks nulls to the bottom. */
@@ -116,11 +117,6 @@ export class SatTable {
         el('span.sat-swatch', { style: { background: constColor(s.gnss) }, 'aria-hidden': 'true' }),
         `${s.gnss || '??'} ${constName(s.gnss, s.gnss_name)}`));
       tr.append(el('td.num', { text: satNumber(s) ?? DASH }));
-      tr.append(el('td.num', { text: isNum(s.prn) ? s.prn : DASH }));
-      tr.append(el('td.num', { text: isNum(s.sigid) ? s.sigid : DASH }));
-      tr.append(el('td.num', { text: isNum(s.el_deg) ? `${num(s.el_deg, 0)}°` : DASH }));
-      tr.append(el('td.num', { text: isNum(s.az_deg) ? `${num(s.az_deg, 0)}°` : DASH }));
-
       const pct = isNum(s.snr_db) ? Math.max(0, Math.min(100, (s.snr_db / 50) * 100)) : 0;
       tr.append(el('td',
         el('div.snrcell',
@@ -128,9 +124,12 @@ export class SatTable {
             style: { width: `${pct.toFixed(0)}%`, background: constColor(s.gnss) },
           })),
           el('span.num', { text: isNum(s.snr_db) ? s.snr_db.toFixed(0) : DASH }))));
-
-      tr.append(el('td.num', { text: s.used ? 'Y' : '·' }));
+      tr.append(el('td.num', { text: s.used ? 'yes' : 'no' }));
+      tr.append(el('td.num', { text: isNum(s.el_deg) ? `${num(s.el_deg, 0)}°` : DASH }));
+      tr.append(el('td.num', { text: isNum(s.az_deg) ? `${num(s.az_deg, 0)}°` : DASH }));
       tr.append(el('td.num', { text: healthText(s.health) }));
+      tr.append(el('td.num', { text: isNum(s.prn) ? s.prn : DASH }));
+      tr.append(el('td.num', { text: isNum(s.sigid) ? s.sigid : DASH }));
       this.tbody.append(tr);
     }
   }

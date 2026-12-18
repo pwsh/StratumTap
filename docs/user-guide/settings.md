@@ -98,7 +98,7 @@ nanosecond is a nanosecond in every unit system.
 
 ## Theme
 
-The **☀ / ☾ / ◐** button cycles light, dark and auto.
+Choose **auto**, **light** or **dark**.
 
 **Auto** follows your operating system's light/dark preference and switches with it, which is
 what you want for a screen that is on all day.
@@ -156,8 +156,8 @@ On a narrow screen:
 
 ![Mobile dashboard: a one-row header with the gear menu open, showing refresh interval, pause, refresh now, units and theme](../assets/screenshots/mobile-header.png)
 
-- The second header row collapses into a **⚙** popover holding *Correct for network delay*,
-  *Units*, *Pause when hidden* and the theme button.
+- All controls move into a **⚙** menu: refresh, pause, *Correct for network delay*, *Units*,
+  *Pause when hidden* and *Theme*.
 - Cards stack into a single column.
 - Wide content — the satellite table, the history charts, the raw output — scrolls inside its
   own card rather than making the whole page scroll sideways.

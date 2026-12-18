@@ -2,6 +2,7 @@
 // status pills, chips, key/value lists. All DOM work happens inside functions.
 
 import { DASH } from '../format.js';
+import { GLOSSARY } from './help.js';
 
 /** el('div.card', {id:'x'}, child, 'text') — tag[.class][#id] shorthand. */
 export function el(spec, attrs, ...children) {
@@ -60,10 +61,52 @@ export function card(title, { note = null, cls = '', id = null } = {}) {
  * level: null | 'good' | 'warn'
  */
 export function tile(label, value, { sub = null, level = null, title = null } = {}) {
-  return el(`div.tile${level ? '.is-' + level : ''}`, { title },
-    el('span.label', { text: label }),
+  const help = GLOSSARY[label] !== undefined;
+  return el(`div.tile${level ? '.is-' + level : ''}${help ? '.has-help' : ''}`,
+    { title, dataset: { k: label } },
+    help ? helpButton('span.label', label) : el('span.label', { text: label }),
     el('span.value', { text: value == null ? DASH : String(value) }),
     sub ? el('span.sub', { text: sub }) : null);
+}
+
+/** The label itself is the button, so its accessible name is the term. */
+function helpButton(spec, label) {
+  return el(spec, el('button.help', { type: 'button', 'aria-expanded': 'false' }, label));
+}
+
+/**
+ * Show `nodes` in `root`, updating matching tiles/chips in place. Rebuilding them
+ * on every poll would drop keyboard focus and selected text every two seconds.
+ */
+export function sync(root, ...nodes) {
+  const fresh = nodes.filter(Boolean);
+  const old = [...root.children];
+  const same = old.length === fresh.length
+    && old.every((o, i) => o.dataset.k !== undefined && o.dataset.k === fresh[i].dataset.k);
+  if (!same) { root.replaceChildren(...fresh); return; }
+  old.forEach((o, i) => {
+    const f = fresh[i];
+    if (o.className !== f.className) o.className = f.className;
+    if (o.title !== f.title) o.title = f.title;
+    // First child is the label or its button; everything after it is data.
+    const from = [...f.children].slice(1);
+    const to = [...o.children].slice(1);
+    if (from.length !== to.length) {
+      for (const n of to) n.remove();
+      o.append(...from);
+    } else {
+      to.forEach((n, j) => { if (n.textContent !== from[j].textContent) n.textContent = from[j].textContent; });
+    }
+  });
+}
+
+/** Less-used tiles behind a "More" toggle whose state is remembered. */
+export function moreTiles(store, key, label) {
+  const grid = el('div.tiles');
+  const root = el('details.more', { open: store.settings.more[key] },
+    el('summary', { text: label }), grid);
+  root.addEventListener('toggle', () => store.set({ more: { [key]: root.open } }, 'more'));
+  return { root, grid };
 }
 
 export function tileGrid(items) {
@@ -81,8 +124,9 @@ export function pill(key, value, { state = null, title = null } = {}) {
 }
 
 export function chip(key, value, { title = null } = {}) {
-  return el('div.chip', { title },
-    el('b', { text: key }),
+  const help = GLOSSARY[key] !== undefined;
+  return el(`div.chip${help ? '.has-help' : ''}`, { title, dataset: { k: key } },
+    help ? helpButton('b', key) : el('b', { text: key }),
     el('span', { text: value == null ? DASH : String(value) }));
 }
 

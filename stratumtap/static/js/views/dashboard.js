@@ -3,7 +3,7 @@
 // mount(root, ctx) returns an unmount() that tears down every timer, rAF and
 // store subscription it created.
 
-import { el, clear, card, tile, tileGrid, pill as basePill, chip, kv, banner, offsetLevel } from '../components/tiles.js';
+import { el, clear, card, tile, tileGrid, pill as basePill, chip, kv, banner, offsetLevel, sync, moreTiles } from '../components/tiles.js';
 import { constColor, constName, satNumber } from '../components/skyplot.js';
 import { ageLevel, referenceKind } from '../health.js';
 import * as F from '../format.js';
@@ -61,7 +61,8 @@ export function mount(root, ctx) {
   const ntpFigure = el('div.hero-figure',
     el('span.fig', { text: F.DASH }), el('span.word'));
   const ntpTiles = el('div.tiles');
-  ntpCard.body.append(ntpBanner, ntpFigure, ntpTiles);
+  const ntpMore = moreTiles(store, 'ntp', 'More timing details');
+  ntpCard.body.append(ntpBanner, ntpFigure, ntpTiles, ntpMore.root);
   grid.append(ntpCard.root);
 
   // ----------------------------------------------------------- gps card
@@ -69,16 +70,17 @@ export function mount(root, ctx) {
   const gpsBanner = el('div');
   const gpsKv = el('div');
   const gpsTiles = el('div.tiles');
-  gpsCard.body.append(gpsBanner, gpsKv, gpsTiles);
+  const gpsMore = moreTiles(store, 'gps', 'More GPS details');
+  gpsCard.body.append(gpsBanner, gpsKv, gpsTiles, gpsMore.root);
   grid.append(gpsCard.root);
 
   // ---------------------------------------------------------- satellites
   const satCard = card('Satellites', { cls: '' });
-  const satSummary = el('div.rowline');
+  const satEmpty = el('p.muted', { text: 'No satellites reported', hidden: true });
   const satBars = el('div.satbars');
   const dopChips = el('div.chips');
-  satCard.body.append(satSummary, satBars, dopChips,
-    el('p.muted', { style: { fontSize: '11.5px', margin: '2px 0 0' } },
+  satCard.body.append(satEmpty, satBars, dopChips,
+    el('p.muted', { style: { fontSize: '12px', margin: '2px 0 0' } },
       'Solid = used in the fix, hatched outline = tracked but unused.'));
   grid.append(satCard.root);
 
@@ -199,7 +201,9 @@ export function mount(root, ctx) {
   function renderNtp(status) {
     const n = status && status.ntp;
     clear(ntpBanner);
-    clear(ntpTiles);
+    const down = !n || n.available === false;
+    ntpMore.root.hidden = down;
+    if (down) sync(ntpTiles);
     if (!n) return;
     if (n.available === false) {
       ntpBanner.append(banner(n.error || 'chrony data unavailable', { error: true }));
@@ -219,14 +223,16 @@ export function mount(root, ctx) {
     if (level) ntpFigure.dataset.level = level; else ntpFigure.removeAttribute('data-level');
     ntpFigure.title = 'chrony "System time": how far the system clock is ahead of (fast) or behind (slow) true time';
 
-    ntpTiles.append(
-      tile('Last offset', F.siSeconds(n.last_offset_s, { sign: true })),
+    sync(ntpTiles,
       tile('RMS offset', F.siSeconds(n.rms_offset_s)),
+      tile('Last offset', F.siSeconds(n.last_offset_s, { sign: true })),
+      tile('Root dispersion', F.siSeconds(n.root_dispersion_s)),
       tile('Frequency', F.ppm(n.frequency_ppm)),
+    );
+    sync(ntpMore.grid,
       tile('Residual freq', F.isNum(n.residual_freq_ppm) ? F.signedNum(n.residual_freq_ppm, 3, 'ppm') : F.DASH),
       tile('Skew', F.isNum(n.skew_ppm) ? F.num(n.skew_ppm, 3, 'ppm') : F.DASH),
       tile('Root delay', F.siSeconds(n.root_delay_s)),
-      tile('Root dispersion', F.siSeconds(n.root_dispersion_s)),
       tile('Update interval', F.isNum(n.update_interval_s) ? F.duration(n.update_interval_s) : F.DASH),
       tile('Ref time', n.ref_time ? `${F.utcClock(new Date(n.ref_time), false)} UTC` : F.DASH,
         { sub: F.isNum(n.ref_time_unix) ? F.relTime((Date.now() / 1000) - n.ref_time_unix) : null }),
@@ -237,7 +243,10 @@ export function mount(root, ctx) {
   function renderGps(status) {
     const g = status && status.gps;
     const units = store.settings.units;
-    clear(gpsBanner); clear(gpsKv); clear(gpsTiles);
+    clear(gpsBanner); clear(gpsKv);
+    const down = !g || g.available === false;
+    gpsMore.root.hidden = down;
+    if (down) sync(gpsTiles);
     if (!g) return;
     if (g.available === false) {
       gpsBanner.append(banner(g.error || 'gpsd data unavailable', { error: true }));
@@ -255,26 +264,24 @@ export function mount(root, ctx) {
       ['Grid square', p.grid_square || F.DASH],
     ]));
 
-    gpsTiles.append(
+    sync(gpsTiles,
+      tile('GPS→system offset', F.siSeconds(to.offset_s, { sign: true }),
+        { sub: to.source ? `source ${to.source}` : 'no PPS/TOFF' }),
+      tile('2D error (EPH)', F.distance(a.eph_m, units)),
+      tile('3D error (SEP)', F.distance(a.sep_m, units)),
       tile('Altitude (MSL)', F.altitude(p.alt_msl_m, units)),
+    );
+    sync(gpsMore.grid,
       tile('Altitude (HAE)', F.altitude(p.alt_hae_m, units),
         { sub: F.isNum(p.geoid_sep_m) ? `geoid ${F.distance(p.geoid_sep_m, units)}` : null }),
       tile('Speed', F.speed(m.speed_mps, units)),
       tile('Track (true)', F.degrees(m.track_deg),
         { sub: F.isNum(m.mag_track_deg) ? `mag ${F.degrees(m.mag_track_deg)}` : null }),
       tile('Climb', F.isNum(m.climb_mps) ? F.speed(m.climb_mps, units) : F.DASH),
-      tile('2D error (EPH)', F.distance(a.eph_m, units)),
-      tile('3D error (SEP)', F.distance(a.sep_m, units)),
-      tile('Fix mode', fix.fix_text || fix.mode_text || F.DASH,
-        { sub: fix.status_text || null }),
       tile('GPS time', fix.time ? `${F.utcClock(new Date(fix.time), false)} UTC` : F.DASH,
         { sub: F.isNum(fix.ept_s) ? `ept ${F.siSeconds(fix.ept_s)}` : null }),
       tile('Fix age (cgps)', F.isNum(fix.time_age_s) ? F.siSeconds(fix.time_age_s, { sign: true }) : F.DASH,
-        { sub: g.cgps_time_offset_text || g.raw_time_offset_text || null,
-          title: "Server send time minus the GPS fix timestamp — the line cgps -s labels 'Time offset'" }),
-      tile('GPS→system offset', F.siSeconds(to.offset_s, { sign: true }),
-        { sub: to.source ? `source ${to.source}` : 'no PPS/TOFF',
-          title: 'System clock minus GPS time, from gpsd PPS/TOFF messages' }),
+        { sub: g.cgps_time_offset_text || g.raw_time_offset_text || null }),
       tile('Leap seconds', F.isNum(fix.leapseconds) ? String(fix.leapseconds) : F.DASH),
     );
   }
@@ -282,12 +289,10 @@ export function mount(root, ctx) {
   function renderSats(status) {
     const g = status && status.gps;
     const sats = g && g.satellites;
-    clear(satSummary); clear(satBars); clear(dopChips);
-    if (!sats || !Array.isArray(sats.list) || !sats.list.length) {
-      satSummary.append(el('span.muted', { text: 'No satellites reported' }));
-      return;
-    }
-    satSummary.append(el('span', { text: `${sats.used ?? 0} used of ${sats.seen ?? sats.list.length} seen` }));
+    clear(satBars);
+    const none = !sats || !Array.isArray(sats.list) || !sats.list.length;
+    satEmpty.hidden = !none;
+    if (none) { sync(dopChips); return; }
 
     // Strongest first: the bars are read top-down as a signal-quality ranking.
     const list = sats.list.slice().sort((x, y) => (y.snr_db ?? -1) - (x.snr_db ?? -1)).slice(0, 16);
@@ -308,9 +313,8 @@ export function mount(root, ctx) {
     }
 
     const d = (g && g.dop) || {};
-    for (const [k, label] of [['hdop', 'HDOP'], ['vdop', 'VDOP'], ['pdop', 'PDOP'], ['tdop', 'TDOP'], ['gdop', 'GDOP']]) {
-      dopChips.append(chip(label, F.isNum(d[k]) ? d[k].toFixed(2) : F.DASH));
-    }
+    sync(dopChips, ...['hdop', 'vdop', 'pdop', 'tdop', 'gdop'].map((k) =>
+      chip(k.toUpperCase(), F.isNum(d[k]) ? d[k].toFixed(2) : F.DASH)));
   }
 
   function renderAll() {

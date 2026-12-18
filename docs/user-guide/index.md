@@ -41,7 +41,7 @@ The header is on both pages and never scrolls out of the way on desktop.
 | **Correct for network delay** | Show the server clock corrected for measured network delay, or exactly as received. |
 | **Units** | metric, imperial or nautical. |
 | **Pause when hidden** | Stop polling while the tab is in the background. |
-| ☀ / ☾ / ◐ | Theme: light, dark or follow the system. |
+| **Theme** | auto (follow the system), light or dark. |
 
 Below 900 px the second row collapses into a ⚙ menu. On a phone (700 px and below) the refresh and
 pause controls move there too, so the header stays one row.

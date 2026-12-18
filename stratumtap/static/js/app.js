@@ -10,6 +10,7 @@ import Store from './store.js';
 import Scheduler from './refresh.js';
 import Recorder from './recorder.js';
 import { el, clear } from './components/tiles.js';
+import { initHelp } from './components/help.js';
 import { assess } from './health.js';
 import * as F from './format.js';
 
@@ -39,19 +40,7 @@ function applyTheme() {
   const t = store.settings.theme;
   if (t === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', t);
-  for (const btn of copiesOf('theme-btn')) {
-    const icon = t === 'auto' ? '◐' : t === 'dark' ? '☾' : '☀';
-    btn.textContent = btn.id.endsWith('-narrow') ? `${icon} Theme: ${t}` : icon;
-    btn.title = `Theme: ${t} (click to change)`;
-    btn.setAttribute('aria-label', `Theme: ${t}. Click to change.`);
-  }
-}
-
-function cycleTheme() {
-  const order = ['auto', 'light', 'dark'];
-  const next = order[(order.indexOf(store.settings.theme) + 1) % order.length];
-  store.set({ theme: next });
-  applyTheme();
+  for (const sel of copiesOf('theme-select')) sel.value = t;
 }
 
 // -------------------------------------------------------------------- header
@@ -130,9 +119,13 @@ function buildHeader() {
         onchange: (e) => store.set({ pauseWhenHidden: e.target.checked }),
       }),
       'Pause when hidden'),
-    el('button.btn.btn-icon', {
-      type: 'button', id: 'theme-btn', onclick: cycleTheme,
-    }, '◐'),
+    el('span.field',
+      el('label', { for: 'theme-select', text: 'Theme' }),
+      el('select.ctl', {
+        id: 'theme-select',
+        onchange: (e) => { store.set({ theme: e.target.value }); applyTheme(); },
+      },
+      ...['auto', 'light', 'dark'].map((t) => el('option', { value: t }, t)))),
   ];
 
   const wide = el('div.controls.only-wide', ...secondary());
@@ -332,6 +325,7 @@ async function poll({ signal } = {}) {
 async function boot() {
   buildHeader();
   buildVerdict();
+  initHelp();
   renderHealth();
   syncSecondaryControls();
 
