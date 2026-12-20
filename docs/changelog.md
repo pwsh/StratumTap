@@ -18,6 +18,7 @@ All notable changes to StratumTap.
 - Larger touch targets, text of at least 12 px, better contrast in the light theme, and a labelled Theme select.
 - **Fixed:** the header now stays on screen while scrolling, as documented. History charts no longer say "0 points" with data on screen or repeat axis labels. Keyboard focus survives a refresh.
 - New optional tool in `tools/gps-time-base/`: a background script that measures the NMEA delay against PPS and keeps chrony's offset correct, with a base chrony and gpsd configuration. [GPS time base](gps-time-base.md)
+- The NMEA offset tuner now follows the median of its last six measurements (`--smooth`), so it no longer chases hourly GPS jitter.
 - The GPS time base guide now covers adding a battery-backed clock (RTC), checking the setup after a reboot, and how to order your own gpsd clients so they do not interrupt the baud change at boot.
 - **The dashboard no longer looks healthy when it is not.** A verdict strip on both pages, the tab title and the tab icon say whether the server is healthy. Network backup shows amber; stale and last-known values lose their green.
 - **Fixed:** `ntp.synchronized` was `true` while chrony served its own undisciplined clock (the `local` directive). It is now `false`, which also affects `ntp_ok`, `ok`, `/api/v1/health?strict=1` and the MQTT *synchronized* entity.

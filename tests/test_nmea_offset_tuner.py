@@ -51,22 +51,61 @@ def test_missing_sources_are_not_usable():
 def test_correction_matches_a_real_baud_change():
     # Going from 9600 to 38400 baud moved the measured delay from 0.242 to 0.1797 s.
     error = tuner.usable_error(sources(), "NMEA", "PPS")
-    new, _ = tuner.decide(0.242, [error] * 10, 10, 0.005)
-    assert new == pytest.approx(0.1797)
+    delay, _ = tuner.measured_delay(0.242, [error] * 10, 10)
+    assert tuner.decide(0.242, [delay], 0.005) == pytest.approx(0.1797)
 
 
 def test_median_ignores_outliers():
-    new, reason = tuner.decide(0.18, [0.001] * 8 + [0.3, 0.3], 10, 0.005)
-    assert new is None
-    assert reason == "within threshold"
+    delay, _ = tuner.measured_delay(0.18, [0.001] * 8 + [0.3, 0.3], 10)
+    assert delay == pytest.approx(0.181)
+    assert tuner.decide(0.18, [delay], 0.005) is None
 
 
 @pytest.mark.parametrize(
     ("current", "errors"),
     [(0.18, [0.02] * 5), (0.18, [0.45] * 10), (0.01, [-0.02] * 10), (0.9, [0.2] * 10), (0.2, [])],
 )
-def test_unsafe_corrections_are_refused(current, errors):
-    assert tuner.decide(current, errors, 10, 0.005)[0] is None
+def test_unsafe_measurements_are_refused(current, errors):
+    assert tuner.measured_delay(current, errors, 10)[0] is None
+
+
+def run_windows(conf, monkeypatch, delays, *extra):
+    """Feed one steady delay per window (None: no samples); return the offset after each."""
+    monkeypatch.setattr(tuner, "run", lambda *cmd: "")
+    t = tuner.Tuner(tuner.parse_args(["--conf", str(conf), "--window", "100", *extra]))
+    offsets = []
+    for delay in delays:
+        current = tuner.read_offset(conf.read_text(), "NMEA")
+        errors = [] if delay is None else [delay - current] * 10
+        monkeypatch.setattr(t, "collect", lambda errors=errors: errors)
+        t.cycle()
+        offsets.append(tuner.read_offset(conf.read_text(), "NMEA"))
+    return offsets
+
+
+def test_one_odd_window_does_not_move_the_offset(conf, monkeypatch):
+    assert run_windows(conf, monkeypatch, [0.18, 0.18, 0.18, 0.21, 0.18]) == [0.18] * 5
+
+
+def test_a_lasting_change_is_followed(conf, monkeypatch):
+    offsets = run_windows(conf, monkeypatch, [0.18] * 6 + [0.21] * 4)
+    assert offsets[5] == 0.18
+    assert offsets[-1] == 0.21
+
+
+def test_unusable_windows_are_not_remembered(conf, monkeypatch):
+    # 0.9 s is an error of 0.72 s: possibly the wrong second, so it must not count either.
+    assert run_windows(conf, monkeypatch, [0.18, None, 0.9, None, 0.9, 0.18]) == [0.18] * 6
+
+
+def test_smooth_1_follows_every_window(conf, monkeypatch):
+    assert run_windows(conf, monkeypatch, [0.18, 0.21, 0.19], "--smooth", "1") == [0.18, 0.21, 0.19]
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "x"])
+def test_smooth_must_be_a_positive_count(value):
+    with pytest.raises(SystemExit):
+        tuner.parse_args(["--smooth", value])
 
 
 def test_only_the_active_nmea_line_changes():

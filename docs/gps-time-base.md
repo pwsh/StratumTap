@@ -229,7 +229,9 @@ hand first.
 
 ### Background service (recommended)
 
-Measures continuously, corrects at most once an hour, and starts at boot:
+Measures continuously, corrects at most once an hour, and starts at boot. The delay wanders by
+many milliseconds from hour to hour, so the service sets the offset to the median of its last six
+hourly measurements instead of chasing each one. A lasting change is followed within a few hours:
 
 ```bash
 sudo install -D -m 0755 nmea_offset_tuner.py /usr/local/lib/nmea-offset-tuner/nmea_offset_tuner.py
@@ -244,6 +246,9 @@ See what it is doing:
 journalctl -u nmea-offset-tuner -f               # corrections and warnings
 cat /var/lib/nmea-offset-tuner/history.csv       # one row per measurement
 ```
+
+The service forgets earlier measurements when it restarts. After changing the receiver or the baud
+rate, run `sudo systemctl restart nmea-offset-tuner` so that old values do not slow the correction.
 
 It also logs a warning when PPS stops being the selected source, or NMEA stops arriving.
 
@@ -264,6 +269,7 @@ Use either the service or cron, not both.
 |---|---|---|
 | `--window` | `3600` | Seconds per measurement |
 | `--interval` | `10` | Seconds between samples |
+| `--smooth` | `6` | Use the median of this many measurements. `1` follows each one. No effect with `--once` |
 | `--threshold` | `0.005` | Leave the offset alone below this error, in seconds |
 | `--nmea`, `--pps` | `NMEA`, `PPS` | The `refid` names in your `chrony.conf` |
 | `--conf` | `/etc/chrony/chrony.conf` | File to update |

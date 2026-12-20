@@ -7,8 +7,14 @@ delay with the ``offset`` option on the NMEA refclock. The right value depends o
 receiver, baud rate and sentence mix, so it is measured here instead of guessed.
 
 Every window (an hour by default) the tool takes the median error of NMEA against the
-PPS-locked clock. When it exceeds the threshold, the correction is applied live with
-``chronyc offset`` and saved in chrony.conf. chronyd is never restarted.
+PPS-locked clock, which gives the delay for that window. The delay wanders by many
+milliseconds from hour to hour, so the offset follows the median of the last few windows
+instead of chasing each one. When that differs from the current offset by more than the
+threshold, it is applied live with ``chronyc offset`` and saved in chrony.conf. chronyd is
+never restarted.
+
+Earlier windows are kept in memory only: restart the tool after changing the receiver or
+the baud rate, so that it starts afresh.
 
 It also logs a warning when PPS stops being the selected source or NMEA goes quiet.
 
@@ -32,6 +38,8 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import deque
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -89,21 +97,23 @@ def usable_error(sources: dict[str, Source], nmea: str, pps: str) -> float | Non
     return n.error_s
 
 
-def decide(
-    current: float, errors: list[float], expected: int, threshold: float
-) -> tuple[float | None, str]:
-    """Return (new offset or None, reason)."""
+def measured_delay(current: float, errors: list[float], expected: int) -> tuple[float | None, str]:
+    """The NMEA delay seen in one window as (seconds or None, reason)."""
     if len(errors) < max(1, expected * 0.6):
         return None, f"only {len(errors)} of {expected} samples usable"
     error = statistics.median(errors)
-    if abs(error) < threshold:
-        return None, "within threshold"
     if abs(error) > MAX_ERROR_S:
         return None, "error too large to correct safely; check the GPS and the offset by hand"
-    new = round(current + error, 4)
-    if not 0 <= new <= MAX_OFFSET_S:
-        return None, f"computed offset {new} s is out of range"
-    return new, "correcting"
+    delay = current + error
+    if not 0 <= delay <= MAX_OFFSET_S:
+        return None, f"computed offset {delay:.4f} s is out of range"
+    return delay, "measured"
+
+
+def decide(current: float, delays: Sequence[float], threshold: float) -> float | None:
+    """The offset to change to, or None to keep the current one."""
+    target = statistics.median(delays)
+    return round(target, 4) if abs(target - current) >= threshold else None
 
 
 _OFFSET = re.compile(r"(\soffset\s+)([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)")
@@ -171,6 +181,7 @@ class Tuner:
     def __init__(self, args: argparse.Namespace) -> None:
         self.a = args
         self.health: dict[str, bool] = {}
+        self.delays: deque[float] = deque(maxlen=args.smooth)
 
     def set_live(self, value: float) -> None:
         run("chronyc", "offset", self.a.nmea, f"{value:.4f}")
@@ -237,7 +248,12 @@ class Tuner:
             log.info("offset in %s was changed by hand; measuring again", self.a.conf)
             return False
         expected = max(1, int(self.a.window / self.a.interval))
-        new, reason = decide(offset, errors, expected, self.a.threshold)
+        delay, reason = measured_delay(offset, errors, expected)
+        new = None
+        if delay is not None:
+            self.delays.append(delay)
+            new = decide(offset, self.delays, self.a.threshold)
+            reason = f"within threshold (windows: {len(self.delays)})"
         med = f"{statistics.median(errors) * 1e3:+.1f} ms" if errors else "unknown"
         if new is None:
             log.info("offset %.4f s kept, error %s: %s", offset, med, reason)
@@ -248,7 +264,13 @@ class Tuner:
             self.record(offset, errors, f"dry run: {new:.4f}")
             return False
         self.apply(offset, new)
-        log.info("offset %.4f s -> %.4f s, error was %s", offset, new, med)
+        log.info(
+            "offset %.4f s -> %.4f s, error was %s (windows: %d)",
+            offset,
+            new,
+            med,
+            len(self.delays),
+        )
         self.record(offset, errors, f"changed to {new:.4f}")
         return True
 
@@ -260,6 +282,13 @@ def positive(value: str) -> float:
     return number
 
 
+def count(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--conf", type=Path, default=Path("/etc/chrony/chrony.conf"))
@@ -268,6 +297,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--window", type=positive, default=3600, help="seconds per measurement")
     p.add_argument("--interval", type=positive, default=10, help="seconds between samples")
     p.add_argument("--threshold", type=positive, default=0.005, help="correct above this (s)")
+    p.add_argument(
+        "--smooth", type=count, default=6, help="use the median of this many windows (default 6)"
+    )
     p.add_argument("--history", type=Path, help="append one CSV row per window to this file")
     p.add_argument("--once", action="store_true", help="measure one window, then exit")
     p.add_argument("--dry-run", action="store_true", help="measure and report, change nothing")
