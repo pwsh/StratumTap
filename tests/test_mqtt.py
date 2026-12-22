@@ -13,7 +13,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import socket
+import time
+import traceback
 
 import pytest
 
@@ -111,6 +114,26 @@ def test_ipv6_host_is_unbracketed():
 def test_bad_urls_raise_value_error(url):
     with pytest.raises(ValueError):
         parse_mqtt_url(url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "mqtt://ha:s3cret/x@broker.lan",
+        "mqtt://ha:1234/s3cret@broker.lan",
+        "mqtt://ha:s3cret@broker.lan:notaport",
+        "mqtt://ha:s3cret@",
+        "http://ha:s3cret@broker.lan",
+        "mqtt://ha:s3cret\u2100@broker.lan",
+        "s3cret:ha@broker.lan",
+    ],
+)
+def test_url_errors_never_repeat_the_credentials(url):
+    with pytest.raises(ValueError) as caught:
+        parse_mqtt_url(url)
+    trace = "".join(traceback.format_exception(caught.value)).split("ValueError: ", 1)[1]
+    for secret in ("s3cret", "1234"):
+        assert secret not in trace
 
 
 # --------------------------------------------------------------------------
@@ -599,6 +622,40 @@ async def test_a_broker_that_refuses_is_counted_and_retried_not_raised(monkeypat
     }
 
 
+async def test_the_log_names_the_broker_but_never_the_credentials(fake_client, caplog):
+    caplog.set_level(logging.DEBUG, logger="stratumtap.mqtt")
+    settings = make_settings(mqtt_url="mqtt://ha:s3cret@broker.lan", mqtt_device_id="abc123")
+    publisher = MqttPublisher(settings, demo_store(settings), version="9.9.9")
+    await publisher.start()
+    try:
+        await wait_for(lambda: publisher.publishes > 0)
+    finally:
+        await publisher.stop()
+
+    assert "mqtt://broker.lan:1883" in caplog.text
+    assert "s3cret" not in caplog.text
+
+
+async def test_a_failed_connection_does_not_log_the_credentials(monkeypatch, caplog):
+    import aiomqtt
+
+    class RefusingClient(FakeClient):
+        async def __aenter__(self):
+            raise aiomqtt.MqttError("refused")
+
+    monkeypatch.setattr(aiomqtt, "Client", RefusingClient)
+    settings = make_settings(mqtt_url="mqtts://ha:s3cret@[fd00::1]", mqtt_device_id="abc123")
+    publisher = MqttPublisher(settings, demo_store(settings), version="9.9.9")
+    await publisher.start()
+    try:
+        await wait_for(lambda: publisher.errors >= 1)
+    finally:
+        await publisher.stop()
+
+    assert "mqtts://[fd00::1]:8883" in caplog.text
+    assert "s3cret" not in caplog.text
+
+
 async def test_status_block_reports_disabled_when_no_url():
     publisher = MqttPublisher(make_settings(), demo_store(), version="9.9.9")
     await publisher.start()
@@ -770,3 +827,31 @@ async def test_end_to_end_through_a_real_broker(broker):
                 await reader
             with contextlib.suppress(Exception):
                 await publisher.stop()
+
+
+# --------------------------------------------------------------------------
+# stale GPS data
+# --------------------------------------------------------------------------
+
+
+def test_a_gps_reading_that_stopped_updating_is_not_published_as_a_fix():
+    store = demo_store()
+    now = time.time()
+    assert build_state(store, now)["gps_fix"] is True
+
+    state = build_state(store, now + 3600)
+    assert state["gps_fix"] is False
+    assert state["gps_available"] is False
+    assert state["sats_used"] is None
+    assert state["lat"] is None
+    # The gpsd session itself is still up, and says so separately.
+    assert state["gpsd_connected"] is True
+    assert build_position(store, now + 3600) is None
+
+
+def test_a_missing_value_becomes_unknown_in_home_assistant():
+    """HA ignores an empty payload, which would leave the last reading on screen."""
+    components = build_discovery(make_settings(), "abc", "stratum1", "9.9.9", 8080)["cmps"]
+    for key, component in components.items():
+        if component["p"] == "sensor":
+            assert component["value_template"].endswith("{% else %}None{% endif %}"), key

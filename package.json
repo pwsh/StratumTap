@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Vendoring helper for the StratumTap SPA. The frontend itself has no build step.",
   "scripts": {
+    "test": "node --test \"tests/js/*.test.mjs\"",
     "vendor": "node scripts/vendor.mjs"
   },
   "devDependencies": {

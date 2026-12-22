@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import time
 from pathlib import Path
 
 import httpx
@@ -230,6 +231,15 @@ async def test_health_strict_returns_503_when_degraded(client, app):
     assert body["gpsd_connected"] is False
     # Without strict it is still a 200 so the UI can show a degraded state.
     assert (await client.get("/api/v1/health")).status_code == 200
+
+
+async def test_health_does_not_report_a_fix_from_an_old_reading(client, app):
+    app.state.store.gps.collected_at = time.time() - 3600
+    resp = await client.get("/api/v1/health", params={"strict": 1})
+    assert resp.status_code == 503
+    body = resp.json()
+    assert body["gpsd_connected"] is True
+    assert body["gps_fix"] is False
 
 
 # --------------------------------------------------------------------------

@@ -210,19 +210,17 @@ class GpsdState:
         """Mark the session up and drop stale fix data (device info survives)."""
         self.connected = True
         self.error = None
-        self.tpv = {}
-        self.sky = {}
-        self.sky_at = None
-        self.gst = {}
-        self.have_tpv = False
-        self.mode = None
-        self.mode_changed_at = None
+        self._clear_fix()
         self.collected_at = None
 
     def on_disconnect(self, error: str | None) -> None:
         """Mark the session down with a human-readable *error*."""
         self.connected = False
         self.error = error
+        self._clear_fix()
+
+    def _clear_fix(self) -> None:
+        """Forget everything the receiver said about its fix and its timing."""
         self.have_tpv = False
         self.tpv = {}
         self.sky = {}
@@ -230,12 +228,22 @@ class GpsdState:
         self.gst = {}
         self.mode = None
         self.mode_changed_at = None
-        # PPS/TOFF are only meaningful while the session is live; do not keep
-        # reporting a stale offset after the connection drops.
+        # An offset measured before the receiver or the session went away is stale.
         self.pps = None
         self.pps_at = None
         self.toff = None
         self.toff_at = None
+
+    def _drop_removed_receiver(self) -> None:
+        """Clear the fix when the receiver it came from is no longer attached.
+
+        gpsd simply stops sending ``TPV`` for a removed device, so without this
+        its last fix would be reported for as long as the session lasts.
+        """
+        path = self.tpv.get("device")
+        if path is not None and str(path) not in self.devices:
+            self._clear_fix()
+            self.collected_at = None
 
     # -- folding -----------------------------------------------------------
 
@@ -259,6 +267,7 @@ class GpsdState:
                 for dev in devices:
                     if isinstance(dev, dict) and dev.get("path"):
                         self.devices[str(dev["path"])] = dev
+                self._drop_removed_receiver()
         elif cls == "DEVICE":
             self._fold_device(msg)
         elif cls == "WATCH":
@@ -307,6 +316,7 @@ class GpsdState:
         removed = activated in (0, 0.0, "0")
         if removed:
             self.devices.pop(path, None)
+            self._drop_removed_receiver()
             return
         self.devices[path] = msg
 
@@ -595,6 +605,8 @@ class GpsdClient:
         self._task: asyncio.Task | None = None
         self._writer: asyncio.StreamWriter | None = None
         self._last_error: str | None = None
+        #: Whether the current session has received anything from gpsd.
+        self._got_data = False
 
     @property
     def _where(self) -> str:
@@ -645,9 +657,9 @@ class GpsdClient:
     async def _run(self) -> None:
         backoff = BACKOFF_MIN_S
         while True:
+            self._got_data = False
             try:
                 await self._session()
-                backoff = BACKOFF_MIN_S
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -659,6 +671,10 @@ class GpsdClient:
                 self._note(self.state.error)
                 self._publish()
             await self._close_writer()
+            # A session that actually worked earns a fresh, short backoff, however
+            # it ended. Merely connecting does not: gpsd may be failing at once.
+            if self._got_data:
+                backoff = BACKOFF_MIN_S
             await asyncio.sleep(backoff)
             backoff = min(BACKOFF_MAX_S, backoff * 2)
 
@@ -726,6 +742,7 @@ class GpsdClient:
         text = line.decode("utf-8", "replace").strip()
         if not text:
             return
+        self._got_data = True
         if text[0] in "$!":
             self._handle_nmea(text)
             return  # rule 3: raw NMEA never rebuilds the snapshot

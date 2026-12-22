@@ -233,7 +233,7 @@ curl -s http://stratum1.local:8080/api/v1/health | jq .
 |---|---|
 | `ntp_ok` | chrony data is available **and** chrony reports itself synchronized. |
 | `gpsd_connected` | The TCP session to gpsd is up. |
-| `gps_fix` | The fix mode is 2D or better. |
+| `gps_fix` | The fix mode is 2D or better, and the last reading is at most 60 seconds old. |
 | `ok` | All three of the above. |
 | `loop_lag_ms` | *(not a flag)* Worst event-loop scheduling overshoot in the last 60 s. Single-digit on a healthy Pi. |
 | `stream_clients` | *(not a flag)* Current SSE subscribers. |

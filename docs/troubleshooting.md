@@ -449,7 +449,7 @@ Read it as a checklist, in order:
 |---|---|
 | `ntp_ok` | chrony is unavailable **or** not synchronized → [NTP unavailable](#ntp-unavailable) |
 | `gpsd_connected` | The TCP session to gpsd is down → [GPS unavailable](#gps-unavailable) |
-| `gps_fix` | Connected to gpsd, but the fix mode is below 2D → [No fix](#no-fix) |
+| `gps_fix` | Connected to gpsd, but the fix mode is below 2D, or the receiver has sent nothing for 60 seconds → [No fix](#no-fix) |
 | `ok` | All three together. |
 
 Two extras that are not pass/fail:

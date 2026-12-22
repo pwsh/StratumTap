@@ -36,6 +36,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from .state import gps_is_current
+
 log = logging.getLogger("stratumtap.mqtt")
 
 #: Identity advertised to Home Assistant.
@@ -100,6 +102,12 @@ class MqttTarget:
     password: str | None = None
     tls: bool = False
 
+    @property
+    def address(self) -> str:
+        """``mqtt(s)://host:port``, safe to log: it never carries the credentials."""
+        host = f"[{self.host}]" if ":" in self.host else self.host
+        return f"{'mqtts' if self.tls else 'mqtt'}://{host}:{self.port}"
+
 
 def parse_mqtt_url(url: str) -> MqttTarget:
     """Parse ``mqtt(s)://[user[:pass]@]host[:port]`` into a :class:`MqttTarget`.
@@ -107,21 +115,33 @@ def parse_mqtt_url(url: str) -> MqttTarget:
     The port defaults to 1883 for ``mqtt://`` and 8883 for ``mqtts://``. Anything
     that is not one of those two schemes, or that carries no host, is a
     :class:`ValueError` — a typo in the broker URL must be loud, not silent.
+
+    The error text ends up in the log and in the unauthenticated ``/health``
+    response, so it must never quote any part of the URL: a mistyped URL can hold
+    the password anywhere. ``from None`` keeps it out of tracebacks as well.
     """
     text = (url or "").strip()
     if not text:
         raise ValueError("empty MQTT URL")
-    parts = urlsplit(text)
+    try:
+        parts = urlsplit(text)
+    except ValueError:
+        raise ValueError("malformed MQTT URL") from None
     scheme = parts.scheme.lower()
     if scheme not in ("mqtt", "mqtts"):
-        raise ValueError(f"unsupported MQTT URL scheme {parts.scheme!r} (use mqtt:// or mqtts://)")
+        raise ValueError("unsupported MQTT URL scheme (use mqtt:// or mqtts://)")
+    if "@" in parts.path + parts.query + parts.fragment:
+        # An unescaped / ? or # ended the host part early, inside the credentials.
+        raise ValueError(
+            "the MQTT username or password contains / ? or #; write them as %2F %3F %23"
+        )
     try:
         port = parts.port
-    except ValueError as exc:  # non-numeric or out-of-range port
-        raise ValueError(f"invalid port in MQTT URL {text!r}") from exc
+    except ValueError:  # non-numeric or out-of-range port
+        raise ValueError("invalid port in MQTT URL") from None
     host = parts.hostname
     if not host:
-        raise ValueError(f"MQTT URL {text!r} has no host")
+        raise ValueError("MQTT URL has no host")
     tls = scheme == "mqtts"
     username = unquote(parts.username) if parts.username else None
     password = unquote(parts.password) if parts.password else None
@@ -185,7 +205,7 @@ def build_state(store, now: float | None = None) -> dict:
     ntp = store.ntp
     gps = store.gps
     ntp_ok = bool(ntp.available)
-    gps_ok = bool(gps.available)
+    gps_ok = gps_is_current(gps, now)
 
     offset = gps.time_offset
     pps_offset_s = offset.offset_s if (gps_ok and offset.source == "PPS") else None
@@ -228,10 +248,10 @@ def build_state(store, now: float | None = None) -> dict:
     }
 
 
-def build_position(store) -> dict | None:
+def build_position(store, now: float | None = None) -> dict | None:
     """The ``device_tracker`` attribute document, or ``None`` without a position."""
     gps = store.gps
-    if not gps.available:
+    if not gps_is_current(gps, time.time() if now is None else now):
         return None
     lat = gps.position.lat
     lon = gps.position.lon
@@ -328,13 +348,19 @@ def should_publish(
 
 
 def _nullable(field: str) -> str:
-    """A template that renders nothing when the field is ``null``.
+    """A template that renders ``None`` when the field is ``null``.
 
-    An empty payload makes Home Assistant *ignore* the update rather than record
-    the string ``"None"`` as a number; the entity then ages out via
-    ``expire_after`` instead of showing a fabricated value.
+    ``None`` is the payload Home Assistant's MQTT sensor reads as "unknown". An
+    empty one would be ignored while still restarting ``expire_after``, so the
+    entity would show its last reading for as long as messages keep coming.
     """
-    return "{% if value_json." + field + " is not none %}{{ value_json." + field + " }}{% endif %}"
+    return (
+        "{% if value_json."
+        + field
+        + " is not none %}{{ value_json."
+        + field
+        + " }}{% else %}None{% endif %}"
+    )
 
 
 def _flag(field: str) -> str:
@@ -693,6 +719,8 @@ class MqttPublisher:
         self.hostname = settings.hostname or socket.gethostname()
 
         self.enabled = bool((settings.mqtt_url or "").strip())
+        #: The broker as it may be logged; set once the URL has been parsed.
+        self._address = "the broker"
         self.connected = False
         self.publishes = 0
         self.errors = 0
@@ -717,7 +745,7 @@ class MqttPublisher:
             log.error("%s", MISSING_AIOMQTT)
             return
         try:
-            parse_mqtt_url(self._settings.mqtt_url)
+            self._address = parse_mqtt_url(self._settings.mqtt_url).address
         except ValueError as exc:
             self.connected = False
             self.last_error = str(exc)
@@ -829,7 +857,7 @@ class MqttPublisher:
                 if had_connected or backoff <= BACKOFF_MIN_S:
                     log.warning(
                         "MQTT connection to %s lost/failed (%s); retrying",
-                        self._settings.mqtt_url,
+                        self._address,
                         self.last_error,
                     )
                 else:
@@ -841,7 +869,7 @@ class MqttPublisher:
                 log.exception("MQTT publisher failed unexpectedly")
             finally:
                 if self.connected:
-                    log.info("MQTT disconnected from %s", self._settings.mqtt_url)
+                    log.info("MQTT disconnected from %s", self._address)
                 self.connected = False
                 self._client = None
             # A session that actually worked earns a fresh, short backoff.
@@ -861,7 +889,7 @@ class MqttPublisher:
             self._last_position = None
             log.info(
                 "MQTT connected to %s as %s (device %s)",
-                self._settings.mqtt_url,
+                self._address,
                 client_id(self._settings),
                 self.device_id,
             )
@@ -948,7 +976,7 @@ class MqttPublisher:
         self.last_reason = reason
         self._prev_state = state
 
-        position = build_position(self._store)
+        position = build_position(self._store, now)
         if position is None:
             return
         moved = position_distance_m(self._last_position, position) > POSITION_EPSILON_M

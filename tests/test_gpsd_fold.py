@@ -532,3 +532,45 @@ def test_dop_only_sky_keeps_satellite_list():
     assert snap.satellites.used == 1
     assert [s.svid for s in snap.satellites.list] == [5, 7]
     assert state.collected_at == 101.0
+
+
+# --------------------------------------------------------------------------
+# receiver removal
+# --------------------------------------------------------------------------
+
+REMOVED = {"class": "DEVICE", "path": "/dev/ttyAMA0", "activated": 0}
+NO_DEVICES = {"class": "DEVICES", "devices": []}
+
+
+@pytest.mark.parametrize("message", [REMOVED, NO_DEVICES])
+def test_removing_the_receiver_drops_its_fix(message):
+    state = GpsdState()
+    state.on_connect()
+    toff = {"class": "TOFF", "real_sec": 5, "real_nsec": 0, "clock_sec": 5, "clock_nsec": 9}
+    for msg in (DEVICES, TPV, SKY, toff):
+        state.fold(msg, now=1000.0)
+    assert state.snapshot(1000.0).available is True
+    assert state.snapshot(1000.0).time_offset.source == "TOFF"
+
+    state.fold(message, now=1001.0)
+    snap = state.snapshot(1001.0)
+    assert snap.connected is True
+    assert snap.available is False
+    assert snap.fix.mode is None
+    assert snap.position.lat is None
+    assert snap.satellites.list == []
+    assert snap.time_offset.source is None
+    assert snap.error
+
+    # Plugging it back in recovers without a reconnect.
+    state.fold(TPV, now=1010.0)
+    assert state.snapshot(1010.0).available is True
+
+
+def test_removing_another_device_keeps_the_fix():
+    state = GpsdState()
+    state.on_connect()
+    state.fold(DEVICES, now=1000.0)
+    state.fold(TPV, now=1000.0)
+    state.fold({**REMOVED, "path": "/dev/pps0"}, now=1001.0)
+    assert state.snapshot(1001.0).available is True

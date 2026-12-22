@@ -31,7 +31,7 @@ from .models import (
     StatusResponse,
     TimeResponse,
 )
-from .state import HISTORY_COLUMNS
+from .state import HISTORY_COLUMNS, gps_is_current
 from .stream import EVENTS, Broadcaster, TooManyClients
 
 NO_STORE = "no-store"
@@ -405,7 +405,9 @@ async def get_health(
     gps = store.gps
     ntp_ok = bool(ntp.available and ntp.synchronized)
     gpsd_connected = bool(gps.connected)
-    gps_fix = bool(gps.fix.mode is not None and gps.fix.mode >= 2)
+    gps_fix = bool(
+        gps_is_current(gps, time.time()) and gps.fix.mode is not None and gps.fix.mode >= 2
+    )
     payload = HealthResponse(
         ok=ntp_ok and gpsd_connected and gps_fix,
         ntp_ok=ntp_ok,

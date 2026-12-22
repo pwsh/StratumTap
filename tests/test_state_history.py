@@ -193,3 +193,14 @@ def test_downsampling_keeps_newest_row(settings_factory=None):
     assert len(rows) <= 10
     assert rows[-1][0] == round(now - 1, 3)
     assert rows == sorted(rows, key=lambda r: r[0])
+
+
+def test_a_stale_gps_reading_is_recorded_as_a_gap():
+    store = StateStore(_settings())
+    store.set_ntp(_ntp())
+    store.set_gps(_gps())  # collected at t = 1000
+    fresh = dict(zip(HISTORY_COLUMNS, store.sample(now=1060.0), strict=True))
+    stale = dict(zip(HISTORY_COLUMNS, store.sample(now=1061.0), strict=True))
+    assert fresh["gps_mode"] == 3
+    assert stale["ntp_stratum"] == 1
+    assert [v for k, v in stale.items() if not k.startswith("ntp_") and k != "t"] == [None] * 9

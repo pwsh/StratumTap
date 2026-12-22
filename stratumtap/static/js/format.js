@@ -135,13 +135,20 @@ export function latLonDec(v, axis, digits = 6) {
 export function latLonDMS(v, axis, secDigits = 2) {
   if (!isNum(v)) return DASH;
   const h = axis === 'lat' ? (v >= 0 ? 'N' : 'S') : (v >= 0 ? 'E' : 'W');
-  let a = Math.abs(v);
-  const d = Math.floor(a);
-  a = (a - d) * 60;
-  let m = Math.floor(a);
-  let s = (a - m) * 60;
-  if (s >= 60 - 5e-7) { s = 0; m += 1; }
+  // Round once, in the smallest unit shown, so 59.996″ carries into the minutes.
+  const scale = 10 ** secDigits;
+  const units = Math.round(Math.abs(v) * 3600 * scale);
+  const s = (units % (60 * scale)) / scale;
+  const m = Math.floor(units / (60 * scale)) % 60;
+  const d = Math.floor(units / (3600 * scale));
   return `${d}°${NBSP}${pad(m)}′${NBSP}${s.toFixed(secDigits)}″${NBSP}${h}`;
+}
+
+// ---------------------------------------------------------------- satellites
+
+/** gpsd's satellite health: 0 unknown, 1 OK, 2 unhealthy. */
+export function satHealth(h) {
+  return { 0: 'unknown', 1: 'OK', 2: 'unhealthy' }[h] ?? (isNum(h) ? String(h) : DASH);
 }
 
 // ---------------------------------------------------------------- clocks

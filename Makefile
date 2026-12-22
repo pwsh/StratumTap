@@ -39,8 +39,9 @@ demo: venv ## Run with synthetic GPS/NTP data (no gpsd or chrony needed)
 run: venv ## Run against the real local gpsd + chronyc
 	STRATUMTAP_PORT=$(PORT) $(VPY) -m stratumtap
 
-test: venv ## Run the test suite
+test: venv ## Run the test suite (the frontend tests need Node 22+)
 	$(PYTEST) -q
+	@if command -v node >/dev/null; then npm test; else echo "node not found: skipped the frontend tests"; fi
 
 lint: venv ## Lint and check formatting
 	$(RUFF) check .

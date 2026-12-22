@@ -356,7 +356,7 @@ export class HistoryPanels {
     this.colIndex = {};
     this.rows = [];
     this.charts = [];
-    this.loading = false;
+    this.loadId = 0;       // identifies the newest load(); older answers are dropped
     this.build();
   }
 
@@ -397,12 +397,12 @@ export class HistoryPanels {
 
   /** Fetch server history for the current range and replace the buffer. */
   async load(signal) {
-    if (this.loading) return;
-    this.loading = true;
+    const id = ++this.loadId;
     this.status.textContent = 'loading…';
     try {
       const width = Math.max(200, Math.round(this.grid.clientWidth || 720));
       const data = await this.ctx.api.getHistory(this.rangeS, width, { signal });
+      if (id !== this.loadId) return;
       this.columns = Array.isArray(data.columns) ? data.columns : [];
       this.colIndex = {};
       this.columns.forEach((c, i) => { this.colIndex[c] = i; });
@@ -410,9 +410,8 @@ export class HistoryPanels {
       this.intervalS = data.interval_s;
       this.redraw();
     } catch (err) {
+      if (id !== this.loadId) return;
       this.status.textContent = `history unavailable (${err.message || err})`;
-    } finally {
-      this.loading = false;
     }
   }
 
@@ -467,6 +466,7 @@ export class HistoryPanels {
   }
 
   destroy() {
+    this.loadId += 1;
     if (this.ro) { this.ro.disconnect(); this.ro = null; }
     for (const c of this.charts) c.destroy();
     this.charts.length = 0;

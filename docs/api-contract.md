@@ -71,7 +71,7 @@ Conventions:
 | GET | `/api/v1/raw/chronyc/sourcestats` | `text/plain` — verbatim `chronyc sourcestats -v`. |
 | GET | `/api/v1/raw/gpsd` | JSON: `{ "VERSION": {...}, "DEVICES": {...}, "TPV": {...}, "SKY": {...}, "PPS": {...}, "TOFF": {...} }` last message per class (missing classes omitted; `WATCH`, `GST`, `DEVICE` and any other class gpsd sends are included the same way). |
 | GET | `/api/v1/config` | Non-secret UI config: `default_refresh_s`, `refresh_choices_s`, `tile_url`, `tile_attribution`, `hostname`, `demo`, `history_interval_s`, `history_size`, `version`. |
-| GET | `/api/v1/health` | `{ "ok": bool, "ntp_ok": bool, "gpsd_connected": bool, "gps_fix": bool, "server": {...} }`. HTTP 200 always (UI reads flags); `?strict=1` → 503 when not `ok`. `ntp_ok` = `ntp.available && ntp.synchronized`; `gpsd_connected` = `gps.connected`; `gps_fix` = `gps.fix.mode >= 2`; `ok` = all three. |
+| GET | `/api/v1/health` | `{ "ok": bool, "ntp_ok": bool, "gpsd_connected": bool, "gps_fix": bool, "server": {...} }`. HTTP 200 always (UI reads flags); `?strict=1` → 503 when not `ok`. `ntp_ok` = `ntp.available && ntp.synchronized`; `gpsd_connected` = `gps.connected`; `gps_fix` = `gps.available`, `gps.fix.mode >= 2` and a reading at most 60 s old; `ok` = all three. |
 | GET | `/docs`, `/openapi.json` | FastAPI auto docs. |
 | GET | `/` (+ any non-API path) | The SPA (`index.html`). |
 

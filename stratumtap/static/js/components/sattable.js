@@ -4,7 +4,7 @@
 
 import { el, clear } from './tiles.js';
 import { constColor, constName, satNumber } from './skyplot.js';
-import { DASH, isNum, num } from '../format.js';
+import { DASH, isNum, num, satHealth } from '../format.js';
 
 // Most useful first: narrow screens cut off the right-hand columns.
 const COLUMNS = [
@@ -30,13 +30,6 @@ function cmp(a, b, dir) {
     return String(a).localeCompare(String(b)) * dir;
   }
   return (a - b) * dir;
-}
-
-function healthText(h) {
-  if (h === 1) return 'OK';
-  if (h === 0) return 'bad';
-  if (isNum(h)) return String(h);
-  return DASH;
 }
 
 export class SatTable {
@@ -127,7 +120,7 @@ export class SatTable {
       tr.append(el('td.num', { text: s.used ? 'yes' : 'no' }));
       tr.append(el('td.num', { text: isNum(s.el_deg) ? `${num(s.el_deg, 0)}°` : DASH }));
       tr.append(el('td.num', { text: isNum(s.az_deg) ? `${num(s.az_deg, 0)}°` : DASH }));
-      tr.append(el('td.num', { text: healthText(s.health) }));
+      tr.append(el('td.num', { text: satHealth(s.health) }));
       tr.append(el('td.num', { text: isNum(s.prn) ? s.prn : DASH }));
       tr.append(el('td.num', { text: isNum(s.sigid) ? s.sigid : DASH }));
       this.tbody.append(tr);

@@ -22,6 +22,13 @@ All notable changes to StratumTap.
 - The GPS time base guide now covers adding a battery-backed clock (RTC), checking the setup after a reboot, and how to order your own gpsd clients so they do not interrupt the baud change at boot.
 - **The dashboard no longer looks healthy when it is not.** A verdict strip on both pages, the tab title and the tab icon say whether the server is healthy. Network backup shows amber; stale and last-known values lose their green.
 - **Fixed:** `ntp.synchronized` was `true` while chrony served its own undisciplined clock (the `local` directive). It is now `false`, which also affects `ntp_ok`, `ok`, `/api/v1/health?strict=1` and the MQTT *synchronized* entity.
+- **Fixed (security):** the MQTT password no longer appears in the log or, for a malformed `STRATUMTAP_MQTT_URL`, in `/api/v1/health`. If you have used MQTT with a password, treat it as exposed to anyone who could read the log, and change it.
+- **Fixed:** a receiver that was unplugged or went silent still counted as a GPS fix in `/api/v1/health`, MQTT and the history. The fix now clears when gpsd reports the receiver gone, or after 60 seconds without a reading.
+- **Fixed:** Home Assistant sensors kept their last reading when a value went missing. They now read *unknown*.
+- **Fixed:** the dashboard could stop polling when a response stalled partway, and timeouts were reported as *network error*.
+- **Fixed:** switching the history range while it was loading could leave the old range on screen.
+- **Fixed:** satellite health 0 is *unknown* (it read *bad*) and 2 is *unhealthy* (it read *2*).
+- **Fixed:** reconnecting to gpsd after a working session starts at 1 second again, and coordinates no longer show 60.00 seconds.
 - The phone header is one row; refresh and pause moved into the ⚙ menu, with larger touch targets.
 - Updated the pinned Python dependencies, including FastAPI 0.166, Starlette 1.10, Uvicorn 0.56 and Pydantic 2.14. The test-only MQTT broker, amqtt, moves to 0.12.2, which fixes GHSA-wcqj-wx85-c75p.
 - Verified on Debian 13 (Python 3.13, chrony 4.6.1, gpsd 3.25): all dependency pins are current and ship Python 3.13 aarch64 wheels; test suite passes on the Pi under 3.13.

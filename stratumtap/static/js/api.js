@@ -40,34 +40,44 @@ export class Api {
     const t0 = Date.now();
     const url = this.#url(path, params, t0);
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(new Error('timeout')), this.timeoutMs);
+    let timedOut = false;
+    // Covers the whole exchange: a response can also stall after its headers.
+    const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, this.timeoutMs);
     const onAbort = () => ctrl.abort(signal.reason);
     if (signal) {
       if (signal.aborted) { clearTimeout(timer); throw signal.reason || new Error('aborted'); }
       signal.addEventListener('abort', onAbort, { once: true });
     }
-    let res;
+    const failed = () => new ApiError(timedOut ? 'request timed out' : 'network error', 0, url.pathname);
     try {
-      res = await fetch(url, { signal: ctrl.signal, credentials: 'same-origin' });
-    } catch (err) {
-      throw new ApiError(err && err.name === 'AbortError' ? 'request timed out' : 'network error', 0, url.pathname);
+      let res;
+      try {
+        res = await fetch(url, { signal: ctrl.signal, credentials: 'same-origin' });
+      } catch { throw failed(); }
+      const t3 = Date.now();
+      if (!res.ok) {
+        let detail = `HTTP ${res.status}`;
+        try {
+          const body = await res.json();
+          if (body && body.detail) detail = body.detail;
+        } catch { /* not JSON */ }
+        if (timedOut) throw failed();
+        throw new ApiError(detail, res.status, url.pathname);
+      }
+      let data;
+      try {
+        data = as === 'text' ? await res.text() : await res.json();
+      } catch (err) {
+        // Complete but not JSON: say so, rather than blaming the network.
+        if (err instanceof SyntaxError) throw new ApiError('invalid response', res.status, url.pathname);
+        throw failed();
+      }
+      if (as !== 'text') this.#feedClock(data, t0, t3);
+      return data;
     } finally {
       clearTimeout(timer);
       if (signal) signal.removeEventListener('abort', onAbort);
     }
-    const t3 = Date.now();
-    if (!res.ok) {
-      let detail = `HTTP ${res.status}`;
-      try {
-        const body = await res.json();
-        if (body && body.detail) detail = body.detail;
-      } catch { /* not JSON */ }
-      throw new ApiError(detail, res.status, url.pathname);
-    }
-    if (as === 'text') return res.text();
-    const data = await res.json();
-    this.#feedClock(data, t0, t3);
-    return data;
   }
 
   #feedClock(data, t0, t3) {

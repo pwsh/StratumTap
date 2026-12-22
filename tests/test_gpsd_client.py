@@ -323,3 +323,31 @@ async def test_the_nmea_ring_is_bounded():
     assert len(store.nmea_ring) == 3
     assert store.nmea_ring.maxlen == 3
     assert [entry["line"][-4:-3] for entry in store.nmea_ring] == ["3", "4", "5"]
+
+
+async def test_a_working_session_resets_the_backoff_even_when_it_ends_in_an_error(monkeypatch):
+    """A dropped good session retries quickly; sessions that yield nothing do not."""
+    client = GpsdClient(Settings(_env_file=None), StateStore(Settings(_env_file=None)))
+    sessions = 0
+    waits: list[float] = []
+
+    async def session():
+        nonlocal sessions
+        sessions += 1
+        if sessions <= 5:
+            raise ConnectionRefusedError
+        client.state.on_connect()
+        if sessions == 6:
+            client._handle_line(json.dumps(VERSION).encode())
+        raise ConnectionResetError
+
+    async def sleep(seconds):
+        waits.append(seconds)
+        if len(waits) == 8:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(client, "_session", session)
+    monkeypatch.setattr(gpsd_mod.asyncio, "sleep", sleep)
+    with pytest.raises(asyncio.CancelledError):
+        await client._run()
+    assert waits == [1, 2, 4, 8, 16, 1, 2, 4]

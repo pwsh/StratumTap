@@ -227,7 +227,7 @@ Abbreviated to three of the twenty components; the rest follow the same shape:
       "suggested_display_precision": 3,
       "icon": "mdi:clock-check-outline",
       "unique_id": "stratumtap_a1b2c3d4e5f6_system_offset",
-      "value_template": "{% if value_json.system_offset_us is not none %}{{ value_json.system_offset_us }}{% endif %}",
+      "value_template": "{% if value_json.system_offset_us is not none %}{{ value_json.system_offset_us }}{% else %}None{% endif %}",
       "expire_after": 180
     },
     "stratum": {
@@ -236,7 +236,7 @@ Abbreviated to three of the twenty components; the rest follow the same shape:
       "state_class": "measurement",
       "icon": "mdi:layers-triple",
       "unique_id": "stratumtap_a1b2c3d4e5f6_stratum",
-      "value_template": "{% if value_json.stratum is not none %}{{ value_json.stratum }}{% endif %}",
+      "value_template": "{% if value_json.stratum is not none %}{{ value_json.stratum }}{% else %}None{% endif %}",
       "expire_after": 180
     },
     "synchronized": {
@@ -256,9 +256,9 @@ Three details are deliberate:
 
 - **`availability_topic` and `state_topic` sit at the root** and are inherited by every
   component, so the payload stays small.
-- **The `is not none` guard** makes a null field render as an *empty* payload, which Home
-  Assistant ignores. Without it a missing value would be recorded as the literal string
-  `None`; with it, the entity keeps its last reading until `expire_after` retires it.
+- **The `else None` branch** makes a null field render as `None`, which Home Assistant's MQTT
+  sensor reads as *unknown*. An empty payload would be ignored instead, and the entity would
+  keep showing its last reading for as long as messages kept arriving.
 - **`unique_id` on everything**, derived from the stable device id. Rename entities, move them
   between areas, change their units — none of it breaks on restart.
 

@@ -17,7 +17,7 @@
 // rests on color alone.
 
 import { el, clear } from './tiles.js';
-import { DASH, isNum } from '../format.js';
+import { DASH, isNum, satHealth } from '../format.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const SIZE = 440;
@@ -150,7 +150,7 @@ export class SkyPlot {
         isNum(sat.snr_db) ? `SNR ${sat.snr_db} dB` : 'SNR —',
         sat.used ? 'used in fix' : 'not used',
       ];
-      if (isNum(sat.health)) bits.push(sat.health === 1 ? 'healthy' : `health ${sat.health}`);
+      if (isNum(sat.health)) bits.push(`health ${satHealth(sat.health)}`);
       c.append(svg('title', {}, bits.join(' · ')));
       this.satLayer.append(c);
 

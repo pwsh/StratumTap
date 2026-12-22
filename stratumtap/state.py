@@ -37,6 +37,21 @@ HistoryRow = tuple
 #: The NMEA rate is estimated over this many seconds of arrivals.
 NMEA_RATE_WINDOW_S = 5.0
 
+#: A GPS reading older than this no longer describes the receiver. Matches
+#: ``AGE_CRIT_S`` in ``static/js/health.js``.
+GPS_STALE_S = 60.0
+
+
+def gps_is_current(gps: GpsSnapshot, now: float) -> bool:
+    """Whether *gps* holds a position report recent enough to act on.
+
+    ``available`` alone is not enough: snapshots are only rebuilt when gpsd sends
+    something, so a receiver that goes silent leaves its last fix behind.
+    """
+    return bool(
+        gps.available and gps.collected_at is not None and now - gps.collected_at <= GPS_STALE_S
+    )
+
 
 class StateStore:
     """Holds the newest snapshots and samples them into a history ring buffer."""
@@ -122,6 +137,7 @@ class StateStore:
             now = time.time()
         ntp = self.ntp
         gps = self.gps
+        gps_ok = gps_is_current(gps, now)
         row: HistoryRow = (
             round(now, 3),
             ntp.system_offset_s if ntp.available else None,
@@ -129,15 +145,15 @@ class StateStore:
             ntp.rms_offset_s if ntp.available else None,
             ntp.frequency_ppm if ntp.available else None,
             ntp.stratum if ntp.available else None,
-            gps.fix.mode if gps.available else None,
-            gps.satellites.used if gps.available else None,
-            gps.satellites.seen if gps.available else None,
-            gps.dop.hdop if gps.available else None,
-            gps.accuracy.eph_m if gps.available else None,
-            gps.time_offset.offset_s if gps.available else None,
-            gps.position.lat if gps.available else None,
-            gps.position.lon if gps.available else None,
-            gps.position.alt_hae_m if gps.available else None,
+            gps.fix.mode if gps_ok else None,
+            gps.satellites.used if gps_ok else None,
+            gps.satellites.seen if gps_ok else None,
+            gps.dop.hdop if gps_ok else None,
+            gps.accuracy.eph_m if gps_ok else None,
+            gps.time_offset.offset_s if gps_ok else None,
+            gps.position.lat if gps_ok else None,
+            gps.position.lon if gps_ok else None,
+            gps.position.alt_hae_m if gps_ok else None,
         )
         self.history.append(row)
         return row
